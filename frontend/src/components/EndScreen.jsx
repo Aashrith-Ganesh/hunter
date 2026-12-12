@@ -87,7 +87,6 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
   const previewRequestIdRef = useRef(0)
 
   const loadPreview = useCallback(async () => {
-    if (pursuit) return
     const requestId = ++previewRequestIdRef.current
     setStatus('loading')
     try {
@@ -99,7 +98,7 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
       if (previewRequestIdRef.current !== requestId) return // superseded — ignore
       setStatus('error')
     }
-  }, [difficulty, myPlatform, pursuit])
+  }, [difficulty, myPlatform])
 
   useEffect(() => {
     loadPreview()
@@ -148,6 +147,7 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
         theme: ACTIVE_THEME,
         difficulty,
         platform: myPlatform,
+        pursuit: Boolean(pursuit),
         client_id: getClientId(),
       })
       setSubmitState('done')
@@ -202,7 +202,7 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
 
         {/* Offline: submission is a dead end, not a fallback case (see file
             header note) — a clear message instead of a doomed name input/POST. */}
-        {!pursuit && isOffline && (
+        {isOffline && (
           <p className="text-sm text-slate-400">
             You&apos;re offline. Scores can&apos;t be submitted right now.
           </p>
@@ -212,7 +212,7 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
             Compact: input and button sit side by side instead of stacked,
             since 851px of width is not the constraint here, 393px of height
             is (B1) — that alone cuts this block's footprint roughly in half. */}
-        {!pursuit && canSubmit && submitState !== 'done' && (
+        {canSubmit && submitState !== 'done' && (
           <div className="flex flex-col items-center gap-2">
             <div className={`flex items-center gap-2 ${isCompact ? 'flex-row' : 'flex-col'}`}>
               <input
@@ -249,12 +249,12 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
             5 rows normally; 3 in compact (B1) — rows are single-line
             (LeaderboardList truncates names), so this is the one place row
             count actually controls the section's height. */}
-        {!pursuit && <div className={`flex flex-col items-center gap-2 ${isCompact ? 'mt-0' : 'mt-1'}`}>
+        <div className={`flex flex-col items-center gap-2 ${isCompact ? 'mt-0' : 'mt-1'}`}>
           <span className="text-xs uppercase tracking-widest text-slate-500">
             Top scores: {cap(difficulty)} · {cap(myPlatform)}
           </span>
           <LeaderboardList status={status} entries={entries} limit={topPreviewLimit} />
-        </div>}
+        </div>
 
         {/* Play Again stays the primary action; Menu is a secondary sibling that
             returns to the start screen (same transition as Pause → Quit, so

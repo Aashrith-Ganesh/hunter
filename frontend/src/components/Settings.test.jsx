@@ -9,6 +9,7 @@ function setInnerHeight(h) {
 }
 
 afterEach(() => {
+  localStorage.clear()
   setInnerHeight(768) // reset to jsdom's default
 })
 
@@ -74,5 +75,19 @@ describe('Settings', () => {
       expect(onToggleAudio).toHaveBeenCalled()
       expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
     })
+  })
+
+  it('allows editing and clearing the persistent leaderboard name', () => {
+    localStorage.setItem('hunter_player_name', 'OldName')
+    render(<Settings onClose={() => {}} audioOn={true} onToggleAudio={() => {}} />)
+    const input = screen.getByLabelText('Leaderboard Name')
+    expect(input.value).toBe('OldName')
+
+    fireEvent.change(input, { target: { value: 'NewShark' } })
+    expect(localStorage.getItem('hunter_player_name')).toBe('NewShark')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear name' }))
+    expect(input.value).toBe('')
+    expect(localStorage.getItem('hunter_player_name')).toBeNull()
   })
 })

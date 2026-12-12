@@ -5,8 +5,12 @@
 // the current value and writes changes back through the shared accessor.
 // (The glow toggle was removed in Session 15; glow is now permanent.)
 
+import { useState } from 'react'
 import { theme } from '../constants/theme.js'
 import { useCompactViewport } from '../hooks/useCompactViewport.js'
+
+const PLAYER_NAME_KEY = 'hunter_player_name'
+const MAX_NAME_LENGTH = 20
 
 // Clean on/off switch — teal when on, grey when off; label left, switch right.
 function Toggle({ label, description, on, onChange }) {
@@ -46,6 +50,15 @@ function Toggle({ label, description, on, onChange }) {
 // isn't load-bearing today.
 export function Settings({ onClose, audioOn, onToggleAudio, stickSide, onStickSide }) {
   const isCompact = useCompactViewport()
+  const [playerName, setPlayerName] = useState(() => localStorage.getItem(PLAYER_NAME_KEY) || '')
+
+  const handleNameChange = (value) => {
+    setPlayerName(value)
+    const trimmed = value.trim()
+    if (trimmed) localStorage.setItem(PLAYER_NAME_KEY, trimmed)
+    else localStorage.removeItem(PLAYER_NAME_KEY)
+  }
+
   return (
     <div
       className="absolute inset-0 z-10 overflow-y-auto overscroll-contain"
@@ -88,6 +101,33 @@ export function Settings({ onClose, audioOn, onToggleAudio, stickSide, onStickSi
             <option value="left">Left side</option><option value="right">Right side</option>
           </select>
         </label>}
+
+        <div className={`flex flex-col items-center ${isCompact ? 'gap-1.5' : 'gap-2'}`}>
+          <label htmlFor="settings-player-name" className="text-xs uppercase tracking-widest text-slate-500">
+            Leaderboard Name
+          </label>
+          <div className="flex w-72 items-center gap-2">
+            <input
+              id="settings-player-name"
+              type="text"
+              value={playerName}
+              maxLength={MAX_NAME_LENGTH}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="Your name"
+              className="w-full rounded-xl border border-slate-700 bg-slate-800/40 px-4 py-2 text-center text-sm text-slate-100 outline-none focus:border-slate-500"
+            />
+            {playerName && (
+              <button
+                type="button"
+                onClick={() => handleNameChange('')}
+                aria-label="Clear name"
+                className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 transition active:scale-95"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
 
         <button
           onClick={onClose}

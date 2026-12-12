@@ -45,7 +45,7 @@ async function handleGetLeaderboard(url, env) {
   }
 
   const { results } = await env.DB.prepare(
-    `SELECT id, name, score, theme, difficulty, platform, created_at
+    `SELECT id, name, score, theme, difficulty, platform, pursuit, created_at
      FROM leaderboard
      WHERE difficulty = ? AND platform = ?
      ORDER BY score DESC, created_at ASC
@@ -54,7 +54,7 @@ async function handleGetLeaderboard(url, env) {
     .bind(difficulty, platform, TOP_N)
     .all()
 
-  return json(results ?? [])
+  return json((results ?? []).map((row) => ({ ...row, pursuit: Boolean(row.pursuit) })))
 }
 
 async function handlePostLeaderboard(request, env) {
@@ -98,6 +98,8 @@ async function handlePostLeaderboard(request, env) {
     return json({ detail: `score must be an integer between 0 and ${ceiling} for difficulty '${difficulty}'` }, 422)
   }
 
+  const pursuit = body.pursuit === true ? 1 : 0
+
   let clientId = null
   if (body.client_id !== undefined && body.client_id !== null) {
     if (typeof body.client_id !== 'string' || body.client_id.length > 64) {
@@ -122,14 +124,14 @@ async function handlePostLeaderboard(request, env) {
         clientId,
       ),
       env.DB.prepare(
-        'INSERT INTO leaderboard (name, score, theme, difficulty, platform, client_id) VALUES (?, ?, ?, ?, ?, ?)',
-      ).bind(name, body.score, theme, difficulty, platform, clientId),
+        'INSERT INTO leaderboard (name, score, theme, difficulty, platform, pursuit, client_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).bind(name, body.score, theme, difficulty, platform, pursuit, clientId),
     ])
   } else {
     await env.DB.prepare(
-      'INSERT INTO leaderboard (name, score, theme, difficulty, platform) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO leaderboard (name, score, theme, difficulty, platform, pursuit) VALUES (?, ?, ?, ?, ?, ?)',
     )
-      .bind(name, body.score, theme, difficulty, platform)
+      .bind(name, body.score, theme, difficulty, platform, pursuit)
       .run()
   }
 

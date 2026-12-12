@@ -124,12 +124,15 @@ def init_db():
                 theme       TEXT    NOT NULL DEFAULT 'ocean',
                 difficulty  TEXT    NOT NULL DEFAULT 'normal',
                 platform    TEXT    NOT NULL,
+                pursuit     INTEGER NOT NULL DEFAULT 0,
                 client_id   TEXT,
                 created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
         cols = [row[1] for row in conn.execute("PRAGMA table_info(leaderboard)").fetchall()]
+        if "pursuit" not in cols:
+            conn.execute("ALTER TABLE leaderboard ADD COLUMN pursuit INTEGER NOT NULL DEFAULT 0")
         if "client_id" not in cols:
             conn.execute("ALTER TABLE leaderboard ADD COLUMN client_id TEXT")
 
@@ -139,7 +142,7 @@ def fetch_top(difficulty, platform, limit=TOP_N):
     with get_connection() as conn:
         rows = conn.execute(
             """
-            SELECT id, name, score, theme, difficulty, platform, created_at
+            SELECT id, name, score, theme, difficulty, platform, pursuit, created_at
             FROM leaderboard
             WHERE difficulty = ? AND platform = ?
             ORDER BY score DESC, created_at ASC
@@ -147,10 +150,10 @@ def fetch_top(difficulty, platform, limit=TOP_N):
             """,
             (difficulty, platform, limit),
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [{**dict(row), "pursuit": bool(row["pursuit"])} for row in rows]
 
 
-def insert_entry(name, score, theme, difficulty, platform, client_id=None):
+def insert_entry(name, score, theme, difficulty, platform, pursuit=False, client_id=None):
     """Insert a single leaderboard row, replacing any older/lower row for the same client_id."""
     with get_connection() as conn:
         if client_id:
@@ -165,9 +168,9 @@ def insert_entry(name, score, theme, difficulty, platform, client_id=None):
                 (difficulty, platform, client_id),
             )
         conn.execute(
-            "INSERT INTO leaderboard (name, score, theme, difficulty, platform, client_id) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (name, score, theme, difficulty, platform, client_id),
+            "INSERT INTO leaderboard (name, score, theme, difficulty, platform, pursuit, client_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (name, score, theme, difficulty, platform, 1 if pursuit else 0, client_id),
         )
 
 
@@ -181,6 +184,7 @@ class LeaderboardEntry(BaseModel):
     theme: str = Field(default="ocean")
     difficulty: str = Field(default="normal")
     platform: str  # required — 'desktop' or 'mobile' (validated below)
+    pursuit: bool = False
     client_id: str | None = Field(default=None, max_length=64)
 
     @field_validator("name")
@@ -270,7 +274,7 @@ def get_leaderboard(difficulty: str | None = None, platform: str | None = None):
 def post_leaderboard(entry: LeaderboardEntry):
     """Opt-in submit. Only called when a player chooses to add their score."""
     client_id = entry.client_id.strip() if entry.client_id else None
-    insert_entry(entry.name, entry.score, entry.theme, entry.difficulty, entry.platform, client_id or None)
+    insert_entry(entry.name, entry.score, entry.theme, entry.difficulty, entry.platform, entry.pursuit, client_id or None)
     return {"status": "added"}
 
 

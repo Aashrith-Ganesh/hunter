@@ -225,4 +225,20 @@ describe('LeaderboardOverlay', () => {
       expect(screen.getByText('Leaderboard')).toHaveClass('text-xl')
     })
   })
+
+  it('highlights boat pursuit names and renders a boat icon next to the score', () => {
+    render(
+      <LeaderboardList
+        status="ready"
+        entries={[
+          { id: 1, name: 'PursuitAce', score: 22, pursuit: true },
+          { id: 2, name: 'ClassicAce', score: 18, pursuit: false },
+        ]}
+        limit={10}
+      />,
+    )
+    expect(screen.getByText('PursuitAce')).toHaveClass('text-amber-300')
+    expect(screen.getByText('ClassicAce')).not.toHaveClass('text-amber-300')
+    expect(screen.getAllByRole('img', { name: 'Boat pursuit' })).toHaveLength(1)
+  })
 })

@@ -59,9 +59,22 @@ export function LeaderboardList({ status, entries, limit }) {
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="w-5 text-right font-mono text-slate-500">{i + 1}</span>
-            <span className="truncate text-slate-100">{e.name}</span>
+            <span className={`truncate ${e.pursuit ? 'font-semibold text-amber-300' : 'text-slate-100'}`}>
+              {e.name}
+            </span>
           </span>
-          <span className="font-semibold tabular-nums" style={{ color: theme.accent }}>
+          <span className="flex items-center gap-1.5 font-semibold tabular-nums" style={{ color: theme.accent }}>
+            {e.pursuit && (
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5 shrink-0 text-amber-300"
+                fill="currentColor"
+                role="img"
+                aria-label="Boat pursuit"
+              >
+                <path d="M3 16h18l-2 4H5l-2-4zm9-12l6 10H6l6-10z" />
+              </svg>
+            )}
             {e.score}
           </span>
         </li>

@@ -293,3 +293,9 @@ def test_replaces_old_record_for_same_client_id_when_higher_and_keeps_best(clien
     board = client.get("/api/leaderboard?difficulty=easy&platform=desktop").json()
     assert len(board) == 1
     assert board[0]["score"] == 25
+
+
+def test_pursuit_flag_persisted_on_leaderboard(client):
+    assert client.post("/api/leaderboard", json=valid_entry(name="BoatDodge", score=19, pursuit=True)).status_code == 201
+    board = client.get("/api/leaderboard?difficulty=easy&platform=desktop").json()
+    assert board[0]["pursuit"] is True
