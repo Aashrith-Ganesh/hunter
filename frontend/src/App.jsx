@@ -43,6 +43,7 @@ import { drawBackground, drawFish, drawSchool, drawShark, drawMinimap } from './
 import { spawnParticles, updateParticlesInPlace, drawParticles } from './game/particles.js'
 import { stepPredatorInto, resolveCatches } from './game/predator.js'
 import { isNewPersonalBest } from './utils/personalBest.js'
+import { catchPoints } from './utils/scoring.js'
 import { theme } from './constants/theme.js'
 import {
   FISH_COUNT,
@@ -124,6 +125,7 @@ export default function App() {
 
   // Game refs that must not trigger re-renders each frame
   const scoreRef = useRef(0)
+  const catchCountRef = useRef(0)
   const [pursuit, setPursuit] = useState(false)
   const routeRef = useRef(null)
   const bedRef = useRef(null)
@@ -263,7 +265,8 @@ export default function App() {
       trackPass(r, predatorRef.current, survivors, caught.length)
       if (stacks !== r.stacks) syncPower()
       if (caught.length > 0) {
-        const coins = Math.floor((scoreRef.current + caught.length) / 5) - Math.floor(scoreRef.current / 5)
+        const coins = Math.floor((catchCountRef.current + caught.length) / 5) - Math.floor(catchCountRef.current / 5)
+        catchCountRef.current += caught.length
         if (coins) {
           const wallet = readFleet()
           setFleet(storeFleet({ ...wallet, coins: wallet.coins + coins }))
@@ -272,7 +275,12 @@ export default function App() {
           catchesRef.current[sector(f, worldRef.current)]++
           particlesRef.current = particlesRef.current.concat(spawnParticles(f.x, f.y))
         }
-        scoreRef.current += caught.length
+        const ptsPerCatch = catchPoints(
+          difficultyRef.current,
+          GAME_DURATION - timeLeftRef.current,
+          memoryRef.current?.rounds ?? 0,
+        )
+        scoreRef.current += caught.length * ptsPerCatch
         fishRef.current = survivors
         shakeRef.current = SHAKE_FRAMES
         soundRef.current.playCatch() // after grace (catch block is grace-gated)
@@ -431,6 +439,7 @@ export default function App() {
 
     // Reset game refs.
     scoreRef.current = 0
+    catchCountRef.current = 0
     timeLeftRef.current = GAME_DURATION
     lastSecondRef.current = GAME_DURATION
     particlesRef.current = []

@@ -33,11 +33,9 @@ DB_PATH = os.environ.get("HUNTER_DB_PATH", os.path.join(BASE_DIR, "leaderboard.d
 # production frontend/dist/); prod uses the default.
 DIST_DIR = os.environ.get("HUNTER_DIST_DIR", os.path.join(BASE_DIR, "..", "frontend", "dist"))
 
-# Per-difficulty score ceiling = that difficulty's fish count (mirrors
-# frontend/src/constants/boids.js FISH_COUNT). A score above a mode's own fish
-# count is impossible and would otherwise be silently accepted by a single
-# global cap (Session 18 fix — see SPEC.md).
-MAX_SCORE_BY_DIFFICULTY = {"easy": 130, "normal": 120, "hardcore": 110}  # initial school plus at most one replacement per second
+# Per-difficulty score ceiling = max fish count * max points per fish
+# (easy 130*6=780, normal 120*7=840, hardcore 110*8=880).
+MAX_SCORE_BY_DIFFICULTY = {"easy": 780, "normal": 840, "hardcore": 880}
 # Top-level Field ceiling (the loosest of the three); the real per-difficulty
 # check runs in LeaderboardEntry.check_score_ceiling below.
 MAX_SCORE = max(MAX_SCORE_BY_DIFFICULTY.values())

@@ -1,6 +1,6 @@
 const DIFFICULTIES = new Set(['easy', 'normal', 'hardcore'])
 const PLATFORMS = new Set(['desktop', 'mobile'])
-const MAX_SCORE_BY_DIFFICULTY = { easy: 130, normal: 120, hardcore: 110 }
+const MAX_SCORE_BY_DIFFICULTY = { easy: 780, normal: 840, hardcore: 880 }
 const TOP_N = 10
 const MAX_NAME_LENGTH = 20
 const NAME_RAW_CEILING = 200

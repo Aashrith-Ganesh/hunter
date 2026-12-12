@@ -110,9 +110,9 @@ def test_html_is_stored_raw_not_encoded(client):
 
 def test_score_bounds(client):
     assert client.post("/api/leaderboard", json=valid_entry(score=-1)).status_code == 422
-    assert client.post("/api/leaderboard", json=valid_entry(score=131)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(score=781)).status_code == 422
     assert client.post("/api/leaderboard", json=valid_entry(score=0)).status_code == 201
-    assert client.post("/api/leaderboard", json=valid_entry(score=130)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(score=780)).status_code == 201
 
 
 def test_score_must_be_integer(client):
@@ -257,16 +257,12 @@ def test_get_difficulty_and_platform_are_case_insensitive(client):
 # --- Session 18 bug fix: per-difficulty score ceiling (D11b) ----------------
 
 def test_score_ceiling_is_per_difficulty_not_a_single_global_cap(client):
-    # Hardcore spawns 50 fish -- a score of 65 is impossible and must be
-    # rejected, even though it was previously under the old global cap of 70.
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=111)).status_code == 422
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=110)).status_code == 201
-    # Normal spawns 60 fish.
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=121)).status_code == 422
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=120)).status_code == 201
-    # Easy's ceiling (70) matches the old global cap -- unchanged behavior.
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=130)).status_code == 201
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=131)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=881)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=880)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=841)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=840)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=780)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=781)).status_code == 422
 
 
 # --- D11c: compound-emoji (ZWJ) stripping is pinned as intended hardening ---

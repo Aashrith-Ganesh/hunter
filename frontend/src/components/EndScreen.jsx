@@ -122,8 +122,43 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
     }
   }, [loadPreview])
 
+  const bestScore = Math.max(score, personalBest || 0)
+  const autoSubmittedRef = useRef(false)
+
+  // Automatically submit the player's personal best when a persistent name is
+  // already saved in this browser and we're online.
+  useEffect(() => {
+    const savedName = localStorage.getItem(PLAYER_NAME_KEY)?.trim()
+    if (isOffline || !savedName || bestScore <= 0 || autoSubmittedRef.current) return
+    autoSubmittedRef.current = true
+    let cancelled = false
+    setSubmitState('posting')
+    postScore({
+      name: savedName,
+      score: bestScore,
+      theme: ACTIVE_THEME,
+      difficulty,
+      platform: myPlatform,
+      pursuit: Boolean(pursuit),
+      client_id: getClientId(),
+    })
+      .then(() => {
+        if (cancelled) return
+        setSubmitState('done')
+        loadPreview()
+      })
+      .catch(() => {
+        if (cancelled) return
+        autoSubmittedRef.current = false
+        setSubmitState('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isOffline, bestScore, difficulty, myPlatform, pursuit, loadPreview])
+
   // Qualifies for the top 10: room on the board, or score >= the last (10th) score.
-  const qualifies = status === 'ready' ? qualifiesForBoard(entries, score, BOARD_SIZE) : false
+  const qualifies = status === 'ready' ? qualifiesForBoard(entries, bestScore, BOARD_SIZE) : false
   // Offline blocks submission outright, regardless of status or isNewPB — see
   // the file header note. Online-but-failed keeps the personal-best fallback.
   const canSubmit = isOffline
@@ -143,7 +178,7 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
       // platform is always the player's real device, never a viewed board.
       await postScore({
         name: trimmed,
-        score,
+        score: bestScore,
         theme: ACTIVE_THEME,
         difficulty,
         platform: myPlatform,
