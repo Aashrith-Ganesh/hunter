@@ -41,18 +41,23 @@ afterEach(() => {
 })
 
 describe('Tutorial', () => {
-  it('starts at slide 1 of 3', () => {
+  it('starts at slide 1 of 5', () => {
     render(<Tutorial onDone={() => {}} />)
     expect(screen.getByText('Predator Instinct')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()
   })
 
-  it('Next advances through the slides', () => {
+  it('Next advances through all 5 slides including the new features', () => {
     render(<Tutorial onDone={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('On the Prowl')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('60 Seconds')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('Shark Dock & 10 Sharks')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('Boat Pursuit & Defenses')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
   })
 
   it('the last slide shows a Play button whose click dismisses and marks the flag', () => {
@@ -60,10 +65,30 @@ describe('Tutorial', () => {
     render(<Tutorial onDone={onDone} />)
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     const playBtn = screen.getByRole('button', { name: 'Play' })
     fireEvent.click(playBtn)
     expect(localStorage.getItem('hunter_tutorial_seen')).toBe('true')
     expect(onDone).toHaveBeenCalled()
+  })
+
+  it('prompts for full screen before any instructions when not already fullscreen', () => {
+    const onEnterFullscreen = vi.fn()
+    render(<Tutorial onDone={() => {}} fullscreen={false} onEnterFullscreen={onEnterFullscreen} />)
+    expect(screen.getByText('Go Full Screen')).toBeInTheDocument()
+    expect(screen.queryByText('Predator Instinct')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter Full Screen' }))
+    expect(onEnterFullscreen).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Predator Instinct')).toBeInTheDocument()
+  })
+
+  it('advances past the fullscreen prompt automatically if fullscreen becomes true', () => {
+    const { rerender } = render(<Tutorial onDone={() => {}} fullscreen={false} onEnterFullscreen={() => {}} />)
+    expect(screen.getByText('Go Full Screen')).toBeInTheDocument()
+    rerender(<Tutorial onDone={() => {}} fullscreen={true} onEnterFullscreen={() => {}} />)
+    expect(screen.getByText('Predator Instinct')).toBeInTheDocument()
   })
 
   it('Skip dismisses from any slide and marks the flag', () => {

@@ -35,6 +35,7 @@ function setInnerHeight(h) {
 }
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
   setOnline(true) // reset to jsdom's default so other test files aren't affected
   setInnerHeight(768) // reset to jsdom's default
@@ -362,6 +363,27 @@ describe('EndScreen submit-qualification wiring', () => {
     await waitFor(() => {
       const getCalls = fn.mock.calls.filter(([, opts]) => !opts || !opts.method)
       expect(getCalls.length).toBeGreaterThanOrEqual(2) // initial preview + post-submit refresh
+    })
+  })
+
+  it('persists the player name in localStorage and sends a persistent client_id', async () => {
+    localStorage.setItem('hunter_player_name', 'Aashrith')
+    setDesktop()
+    const fn = fetchMock({ getBody: [] })
+    render(
+      <EndScreen score={12} personalBest={0} isNewPB={false} difficulty="easy" onPlayAgain={() => {}} onMenu={() => {}} />,
+    )
+    const input = await screen.findByPlaceholderText('Your name')
+    expect(input.value).toBe('Aashrith')
+
+    fireEvent.click(screen.getByRole('button', { name: /add to leaderboard/i }))
+    await waitFor(() => {
+      const postCall = fn.mock.calls.find(([, opts]) => opts && opts.method === 'POST')
+      expect(postCall).toBeTruthy()
+      const payload = JSON.parse(postCall[1].body)
+      expect(payload.name).toBe('Aashrith')
+      expect(payload.client_id).toBeTruthy()
+      expect(localStorage.getItem('hunter_client_id')).toBe(payload.client_id)
     })
   })
 })

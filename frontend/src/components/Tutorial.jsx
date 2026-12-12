@@ -24,20 +24,32 @@ const TEAL = '#00BCD4'
 const SLIDES = [
   {
     title: 'Predator Instinct',
-    body: 'They scatter the moment they sense you. React quicker than they can.',
+    body: 'Fish scatter the moment they sense you and hide under coral ledges. Catch them as they emerge and track schools on the minimap.',
     w: 200,
     h: 120,
   },
   {
     title: 'On the Prowl',
-    body: 'On mobile, drag the visible joystick. Choose its side in Settings. On desktop, the predator follows the mouse cursor.',
+    body: 'On mobile, drag the joystick (pick its side in Settings) with one thumb and tap your ability with the other. On desktop, follow the mouse and press Space or click for your ability.',
     w: 260,
     h: 130,
   },
   {
     title: '60 Seconds',
-    body: 'Fish are safe under coral ledges. Catch them as they emerge.',
+    body: 'Hunt for 60 seconds and earn 1 coin per 5 catches. Pick Easy, Normal, or Hardcore on the start screen, or launch Screensaver mode.',
     w: 120,
+    h: 120,
+  },
+  {
+    title: 'Shark Dock & 10 Sharks',
+    body: 'Spend coins in the Shark Dock to unlock 10 sharks from Hammerhead to Great white, each with a unique perk and active power.',
+    w: 220,
+    h: 120,
+  },
+  {
+    title: 'Boat Pursuit & Defenses',
+    body: 'Fish fight back with boosts, slows, stuns, distortion, and illusions. Enable Boat pursuit to dodge orange nets, red spear lanes, purple bait, wake rings, and crossing lanes.',
+    w: 220,
     h: 120,
   },
 ]
@@ -198,7 +210,77 @@ function drawTimerScene(ctx, w, h, elapsed) {
   ctx.fillText(String(60 - Math.floor(t)), cx, cy + 1)
 }
 
-export default function Tutorial({ onDone }) {
+// Slide 4: coins + sharks with active ability ring.
+function drawFleetScene(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h)
+  // Golden coin
+  const cx = 48
+  const cy = h / 2
+  ctx.fillStyle = '#facc15'
+  ctx.beginPath()
+  ctx.arc(cx, cy, 20, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = '#ca8a04'
+  ctx.lineWidth = 3
+  ctx.stroke()
+  ctx.fillStyle = '#854d0e'
+  ctx.font = 'bold 16px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('¢', cx, cy + 1)
+
+  // Teal ability aura + shark
+  const sx = 144
+  const sy = h / 2
+  ctx.strokeStyle = TEAL
+  ctx.lineWidth = 2
+  ctx.setLineDash([4, 4])
+  ctx.beginPath()
+  ctx.arc(sx, sy, 36, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.save()
+  ctx.translate(sx, sy)
+  drawShark(ctx, 0, 0, 0)
+  ctx.restore()
+}
+
+// Slide 5: orange net, red spear lane, purple bait, and shark weaving past.
+function drawPursuitScene(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h)
+  // Red spear lane
+  ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)'
+  ctx.lineWidth = 6
+  ctx.beginPath()
+  ctx.moveTo(24, 24)
+  ctx.lineTo(w - 24, 24)
+  ctx.stroke()
+
+  // Orange net circle
+  ctx.strokeStyle = '#fb923c'
+  ctx.lineWidth = 2.5
+  ctx.setLineDash([5, 4])
+  ctx.beginPath()
+  ctx.arc(62, 74, 22, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.setLineDash([])
+
+  // Purple bait orb
+  ctx.fillStyle = '#c084fc'
+  ctx.beginPath()
+  ctx.arc(172, 82, 9, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Shark dodging in the center
+  ctx.save()
+  ctx.translate(116, 66)
+  ctx.scale(0.85, 0.85)
+  drawShark(ctx, 0, 0, -0.25)
+  ctx.restore()
+}
+
+export default function Tutorial({ onDone, fullscreen = true, onEnterFullscreen }) {
+  const [fullscreenDone, setFullscreenDone] = useState(() => fullscreen || !onEnterFullscreen)
   const [index, setIndex] = useState(0)
   const [touchStartX, setTouchStartX] = useState(null)
   const canvasRef = useRef(null)
@@ -208,8 +290,13 @@ export default function Tutorial({ onDone }) {
   // Next/Play button.
   const isCompact = useCompactViewport()
 
+  useEffect(() => {
+    if (fullscreen) setFullscreenDone(true)
+  }, [fullscreen])
+
   // Draw the active slide's illustration. Slide 3 animates via rAF (cleaned up).
   useEffect(() => {
+    if (!fullscreenDone) return undefined
     const canvas = canvasRef.current
     if (!canvas) return undefined
     const { w, h } = SLIDES[index]
@@ -227,6 +314,14 @@ export default function Tutorial({ onDone }) {
       drawControlsScene(ctx, w, h)
       return undefined
     }
+    if (index === 3) {
+      drawFleetScene(ctx, w, h)
+      return undefined
+    }
+    if (index === 4) {
+      drawPursuitScene(ctx, w, h)
+      return undefined
+    }
     let raf
     const start = performance.now()
     const loop = (now) => {
@@ -235,18 +330,29 @@ export default function Tutorial({ onDone }) {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [index])
+  }, [index, fullscreenDone])
 
   const dismiss = () => {
     localStorage.setItem(TUTORIAL_KEY, 'true')
     onDone()
   }
+  const enterFullscreenFirst = () => {
+    onEnterFullscreen?.()
+    setFullscreenDone(true)
+  }
+  const skip = () => {
+    onEnterFullscreen?.()
+    dismiss()
+  }
   const next = () => (isLast ? dismiss() : setIndex((i) => i + 1))
   const prev = () => setIndex((i) => Math.max(0, i - 1))
 
-  const onTouchStart = (e) => setTouchStartX(e.changedTouches[0].clientX)
+  const onTouchStart = (e) => {
+    if (!fullscreenDone) return
+    setTouchStartX(e.changedTouches[0].clientX)
+  }
   const onTouchEnd = (e) => {
-    if (touchStartX === null) return
+    if (!fullscreenDone || touchStartX === null) return
     const dx = e.changedTouches[0].clientX - touchStartX
     if (dx <= -SWIPE_THRESHOLD) next()
     else if (dx >= SWIPE_THRESHOLD) prev()
@@ -277,45 +383,84 @@ export default function Tutorial({ onDone }) {
       >
         {/* Skip — top-right, offset past the safe-area inset (B3) */}
         <button
-          onClick={dismiss}
+          onClick={skip}
           className="absolute [right:calc(1rem_+_var(--safe-right))] [top:calc(1rem_+_var(--safe-top))] rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-300 transition active:scale-95"
         >
           Skip
         </button>
 
-        <canvas ref={canvasRef} style={{ width: displayW, height: displayH }} aria-hidden="true" />
-        <div className={`flex flex-col items-center ${isCompact ? 'gap-1.5' : 'gap-3'}`}>
-          <h2
-            className={`font-bold ${isCompact ? 'text-xl' : 'text-3xl sm:text-4xl'}`}
-            style={{ color: theme.accent }}
-          >
-            {slide.title}
-          </h2>
-          <p className={`max-w-sm text-slate-300 ${isCompact ? 'text-sm' : 'text-base'}`}>
-            {slide.body}
-          </p>
-        </div>
+        {!fullscreenDone ? (
+          <>
+            <svg
+              viewBox="0 0 24 24"
+              className={isCompact ? 'h-12 w-12' : 'h-16 w-16'}
+              fill="none"
+              stroke={theme.accent}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+            </svg>
+            <div className={`flex flex-col items-center ${isCompact ? 'gap-1.5' : 'gap-3'}`}>
+              <h2
+                className={`font-bold ${isCompact ? 'text-xl' : 'text-3xl sm:text-4xl'}`}
+                style={{ color: theme.accent }}
+              >
+                Go Full Screen
+              </h2>
+              <p className={`max-w-sm text-slate-300 ${isCompact ? 'text-sm' : 'text-base'}`}>
+                Hunter plays best in full screen. Tap below to enter full screen before viewing the instructions.
+              </p>
+            </div>
+            <button
+              onClick={enterFullscreenFirst}
+              className={`rounded-xl px-10 font-bold text-slate-900 transition active:scale-95 ${
+                isCompact ? 'py-2 text-base' : 'py-3 text-lg'
+              }`}
+              style={{ backgroundColor: theme.accent }}
+            >
+              Enter Full Screen
+            </button>
+          </>
+        ) : (
+          <>
+            <canvas ref={canvasRef} style={{ width: displayW, height: displayH }} aria-hidden="true" />
+            <div className={`flex flex-col items-center ${isCompact ? 'gap-1.5' : 'gap-3'}`}>
+              <h2
+                className={`font-bold ${isCompact ? 'text-xl' : 'text-3xl sm:text-4xl'}`}
+                style={{ color: theme.accent }}
+              >
+                {slide.title}
+              </h2>
+              <p className={`max-w-sm text-slate-300 ${isCompact ? 'text-sm' : 'text-base'}`}>
+                {slide.body}
+              </p>
+            </div>
 
-        {/* Slide dots */}
-        <div className="flex items-center gap-2">
-          {SLIDES.map((_, i) => (
-            <span
-              key={i}
-              className="h-2 w-2 rounded-full transition"
-              style={{ backgroundColor: i === index ? theme.accent : '#334155' }}
-            />
-          ))}
-        </div>
+            {/* Slide dots */}
+            <div className="flex items-center gap-2">
+              {SLIDES.map((_, i) => (
+                <span
+                  key={i}
+                  className="h-2 w-2 rounded-full transition"
+                  style={{ backgroundColor: i === index ? theme.accent : '#334155' }}
+                />
+              ))}
+            </div>
 
-        <button
-          onClick={next}
-          className={`rounded-xl px-12 font-bold text-slate-900 transition active:scale-95 ${
-            isCompact ? 'py-2 text-base' : 'py-3 text-lg'
-          }`}
-          style={{ backgroundColor: theme.accent }}
-        >
-          {isLast ? 'Play' : 'Next'}
-        </button>
+            <button
+              onClick={next}
+              className={`rounded-xl px-12 font-bold text-slate-900 transition active:scale-95 ${
+                isCompact ? 'py-2 text-base' : 'py-3 text-lg'
+              }`}
+              style={{ backgroundColor: theme.accent }}
+            >
+              {isLast ? 'Play' : 'Next'}
+            </button>
+          </>
+        )}
       </div>
     </div>
   )

@@ -10,6 +10,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { defend, defenseState, replenish } from './game/schoolDefense.js'
+import SharkDock from './components/SharkDock.jsx'
+import { SHARKS, readFleet, storeFleet, equip, sharkRound, trackPass, useAbility, pullFish } from './game/sharks.js'
 import StartScreen from './components/StartScreen.jsx'
 import AttractBackground from './components/AttractBackground.jsx'
 import EndScreen from './components/EndScreen.jsx'
@@ -36,7 +39,7 @@ import { useWakeLock } from './hooks/useWakeLock.js'
 import { isTouchDevice } from './utils/platform.js'
 
 import { updateCamera, worldToScreen } from './game/camera.js'
-import { drawBackground, drawSchool, drawShark, drawMinimap } from './game/renderer.js'
+import { drawBackground, drawFish, drawSchool, drawShark, drawMinimap } from './game/renderer.js'
 import { spawnParticles, updateParticlesInPlace, drawParticles } from './game/particles.js'
 import { stepPredatorInto, resolveCatches } from './game/predator.js'
 import { isNewPersonalBest } from './utils/personalBest.js'
@@ -127,6 +130,22 @@ export default function App() {
   const memoryRef = useRef(null)
   const catchesRef = useRef(null)
   const [stickSide, setStickSide] = useState(() => localStorage.getItem('hunter_stick_side') === 'right' ? 'right' : 'left')
+  const [fleet, setFleet] = useState(readFleet)
+  const [dock, setDock] = useState(false)
+  const defenseRef = useRef(defenseState('hammer'))
+  const refillRef = useRef(0)
+  const roundRef = useRef(sharkRound('hammer'))
+  const [power, setPower] = useState({ cooldown: 0, active: false, stacks: 0 })
+  const syncPower = () => {
+    const r = roundRef.current
+    const next = { cooldown: Math.ceil(r.cooldown), active: r.active > 0, stacks: r.stacks }
+    setPower(p => p.cooldown === next.cooldown && p.active === next.active && p.stacks === next.stacks ? p : next)
+  }
+  function activate() {
+    if (stateRef.current !== 'playing') return
+    useAbility(roundRef.current)
+    syncPower()
+  }
   const boatRef = useRef(null)
   const reefsRef = useRef([])
   const timeLeftRef = useRef(GAME_DURATION)
@@ -154,7 +173,7 @@ export default function App() {
     setScreensaver(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const { enter, exit } = useFullscreen(handleFullscreenExit)
+  const { enter, exit, isFullscreen } = useFullscreen(handleFullscreenExit)
 
   // Screensaver entry. Fullscreen WITHOUT the landscape lock, so a portrait
   // phone can still be a screensaver. The flag is set first and regardless of
@@ -208,27 +227,47 @@ export default function App() {
   // AFTER this and is meant to see the post-move position, exactly as
   // before, when this replaced predatorRef.current outright).
   const movePredator = useCallback((dt) => {
-    stepPredatorInto(predatorRef.current, predatorRef.current, inputPosRef.current, worldRef.current, dt)
+    stepPredatorInto(predatorRef.current, predatorRef.current, inputPosRef.current, worldRef.current, dt * (SHARKS[roundRef.current.id].speed + roundRef.current.stacks * .05))
   }, [predatorRef, worldRef, inputPosRef])
 
   // --- Per-frame update ------------------------------------------------------
   // dt = frame-normalized delta (motion), dtSeconds = wall-clock (timer).
   const onFrameUpdate = useCallback((dt, dtSeconds) => {
-    movePredator(dt)
+    const r = roundRef.current
+    const previousCooldown = Math.ceil(r.cooldown)
+    const wasActive = r.active > 0
+    r.cooldown = Math.max(0, r.cooldown - dtSeconds)
+    r.active = Math.max(0, r.active - dtSeconds)
+    if (Math.ceil(r.cooldown) !== previousCooldown || wasActive !== (r.active > 0)) syncPower()
+    const defense = defenseRef.current
+    defend(defense, fishRef.current, predatorRef.current, boatRef.current, dtSeconds)
+    const action = r.active > 0 ? SHARKS[r.id].action : ''
+    const effect = defense.remaining > 0 && !(action === 'guard' && defense.kind !== 'boost') ? defense.kind : ''
+    movePredator(dt * (effect === 'stun' ? 0 : effect === 'slow' ? .72 : action === 'dash' ? 1.35 : 1))
     if (!boatRef.current) forecast(routeRef.current, predatorRef.current)
-    if (boatRef.current && advanceBoat(boatRef.current, predatorRef.current, dtSeconds, fishRef.current)) {
+    if (boatRef.current && action !== 'shock' && advanceBoat(boatRef.current, predatorRef.current, dtSeconds, fishRef.current)) {
       endGame(boatRef.current.lastAttack)
       return
     }
-    tickBoids(dt, fleeSettingsRef.current.FLEE_WEIGHT, fleeSettingsRef.current.FLEE_RADIUS, memoryRef.current.danger)
+    const schoolPace = (1 + defense.tier * .10) * (effect === 'boost' ? 1.4 : 1)
+    tickBoids(dt * schoolPace * (action === 'slow' || action === 'shock' ? .82 : 1), fleeSettingsRef.current.FLEE_WEIGHT * (1 + .10 * defense.tier), fleeSettingsRef.current.FLEE_RADIUS * (1 + .08 * defense.tier), memoryRef.current.danger)
 
+    if (action === 'pull') pullFish(fishRef.current, predatorRef.current, dtSeconds)
     cameraRef.current = updateCamera(predatorRef.current, worldRef.current, viewportRef.current)
 
     // Catch detection (disabled during the spawn grace period — Fix 3).
     // Math lives in game/predator.js (extracted Session 18 for unit testing).
     if (!graceRef.current) {
       const { survivors, caught } = resolveCatches(fishRef.current, predatorRef.current, reefsRef.current, bedRef.current)
+      const stacks = r.stacks
+      trackPass(r, predatorRef.current, survivors, caught.length)
+      if (stacks !== r.stacks) syncPower()
       if (caught.length > 0) {
+        const coins = Math.floor((scoreRef.current + caught.length) / 5) - Math.floor(scoreRef.current / 5)
+        if (coins) {
+          const wallet = readFleet()
+          setFleet(storeFleet({ ...wallet, coins: wallet.coins + coins }))
+        }
         for (const f of caught) {
           catchesRef.current[sector(f, worldRef.current)]++
           particlesRef.current = particlesRef.current.concat(spawnParticles(f.x, f.y))
@@ -256,7 +295,12 @@ export default function App() {
       if (whole > 0 && whole % 5 === 0) saveLearning()
     }
 
-    if (timeLeftRef.current <= 0 || fishRef.current.length === 0) {
+    refillRef.current += dtSeconds
+    if (refillRef.current >= 1) {
+      refillRef.current %= 1
+      replenish(fishRef.current, Math.min(FISH_COUNT[difficultyRef.current], fishRef.current.length + 1), predatorRef.current, worldRef.current)
+    }
+    if (timeLeftRef.current <= 0) {
       endGame()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -289,10 +333,30 @@ export default function App() {
     const bed = bedRef.current
     if (bed) ctx.drawImage(bed.canvas, -cam.x, -cam.y, bed.world.width, bed.world.height)
     drawSeabed(ctx, reefsRef.current, cam)
+    const distortion = !(roundRef.current.active > 0 && SHARKS[roundRef.current.id].action === 'guard') && defenseRef.current.kind === 'distort' && defenseRef.current.remaining > 0
+    ctx.save()
+    if (distortion) {
+      const ripple = Math.sin(12 * defenseRef.current.remaining)
+      ctx.transform(1, .009 * ripple, -.012 * ripple, 1, 0, 0)
+    }
     drawSchool(ctx, fishRef.current, cam, predatorRef.current, fleeSettingsRef.current.FLEE_RADIUS, bed)
+    for (const e of defenseRef.current.echoes) {
+      ctx.globalAlpha = .95
+      const fleeing = Math.hypot(e.x - predatorRef.current.x, e.y - predatorRef.current.y) < fleeSettingsRef.current.FLEE_RADIUS
+      drawFish(ctx, e.x - cam.x, e.y - cam.y, e.angle, fleeing)
+      ctx.globalAlpha = 1
+    }
+    ctx.restore()
     drawReefs(ctx, reefsRef.current, cam)
     const ss = worldToScreen(predatorRef.current.x, predatorRef.current.y, cam)
-    drawShark(ctx, ss.x, ss.y, predatorRef.current.angle)
+    if (roundRef.current.active > 0) {
+      ctx.beginPath()
+      ctx.arc(ss.x, ss.y, SHARKS[roundRef.current.id].action === 'pull' ? 80 : 39, 0, Math.PI * 2)
+      ctx.strokeStyle = SHARKS[roundRef.current.id].color
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+    }
+    drawShark(ctx, ss.x, ss.y, predatorRef.current.angle, roundRef.current.id)
     drawParticles(ctx, particlesRef.current, cam)
     if (boatRef.current) drawBoat(ctx, boatRef.current, cam)
     ctx.restore()
@@ -346,12 +410,16 @@ export default function App() {
       height: vp.height * WORLD_HEIGHT_MULTIPLIER,
     }
     const count = FISH_COUNT[difficulty]
+    roundRef.current = sharkRound(readFleet().selected)
+    defenseRef.current = defenseState(roundRef.current.id)
+    refillRef.current = 0
+    syncPower()
     memoryRef.current = readMemory()
     catchesRef.current = Array(16).fill(0)
     if (!bedRef.current || bedRef.current.world.width !== world.width || bedRef.current.world.height !== world.height) {
       bedRef.current = createBedrock(world)
     }
-    routeRef.current = createBoat(world, memoryRef.current.trail)
+    routeRef.current = createBoat(world, memoryRef.current.trail, defenseRef.current.tier)
     boatRef.current = pursuit ? routeRef.current : null
     reefsRef.current = createReefs(world)
     init(count, world)
@@ -398,9 +466,31 @@ export default function App() {
   const quitGame = useCallback(() => {
     if (stateRef.current === 'paused') saveLearning()
     stop()
-    exit()
+    try {
+      window.screen?.orientation?.unlock?.()
+    } catch {
+      // Unlock unavailable — ignore.
+    }
     setGameState('start')
-  }, [stop, exit, setGameState])
+  }, [stop, setGameState])
+
+  // Keep the app in fullscreen across all screens on any user gesture
+  // (unless the user explicitly clicked an exit button or pressed Escape).
+  useEffect(() => {
+    const onGesture = (e) => {
+      if (document.fullscreenElement) return
+      if (e.type === 'keydown' && e.key === 'Escape') return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('[aria-label="Exit fullscreen"], [aria-label="Exit screensaver"]')) return
+      enter({ lockOrientation: stateRef.current === 'playing' })
+    }
+    document.addEventListener('click', onGesture)
+    document.addEventListener('keydown', onGesture)
+    return () => {
+      document.removeEventListener('click', onGesture)
+      document.removeEventListener('keydown', onGesture)
+    }
+  }, [enter])
 
   // Recompute from the immutable round-start profile. Repeated checkpoints
   // replace this round's contribution without counting the same catches twice.
@@ -411,7 +501,11 @@ export default function App() {
   function endGame(captured = false) {
     saveLearning()
     stop()
-    exit()
+    try {
+      window.screen?.orientation?.unlock?.()
+    } catch {
+      // Unlock unavailable — ignore.
+    }
     soundRef.current.stopAmbient()
     // Per-difficulty PB — modes are incomparable, so each has its own key. The
     // old global hunter_pb is retired (never read or written). Default 0, so a
@@ -436,6 +530,10 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape' && stateRef.current === 'playing') pauseGame()
+      if (e.code === 'Space' && stateRef.current === 'playing' && e.target?.tagName !== 'BUTTON') {
+        e.preventDefault()
+        if (!e.repeat) activate()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -557,9 +655,9 @@ export default function App() {
         style={{ visibility: isGameView ? 'visible' : 'hidden' }}
       />
 
-      {isGameView && <Minimap left={isTouchDevice() && stickSide === 'right'} ref={minimapRef} width={minimapSize.width} height={minimapSize.height} />}
+      {isGameView && <Minimap raised={isTouchDevice()} left={isTouchDevice() && stickSide === 'right'} ref={minimapRef} width={minimapSize.width} height={minimapSize.height} />}
       {screen === 'playing' && (
-        <HUD score={displayScore} timeLeft={displayTime} difficulty={difficulty} onPause={pauseGame} />
+        <HUD abilitySide={isTouchDevice() ? (stickSide === 'right' ? 'left' : 'right') : null} score={displayScore} timeLeft={displayTime} difficulty={difficulty} onPause={pauseGame} shark={SHARKS[roundRef.current.id]} power={power} activate={activate} tiger={roundRef.current.id === 'tiger'} />
       )}
 
       {/* Attract mode — autonomous Boids sim behind the start-screen UI. Mounted
@@ -569,14 +667,22 @@ export default function App() {
           so entering/exiting never remounts it and reseeds the scene. */}
       {screen === 'start' && <AttractBackground />}
       {screen === 'start' && screensaver && <ScreensaverLayer onExit={exitScreensaver} />}
-      {screen === 'start' && !screensaver && (
+      {screen === 'start' && !screensaver && dock && <SharkDock fleet={fleet} onClose={() => setDock(false)} onSelect={id => setFleet(storeFleet(equip(readFleet(), id)))} />}
+      {screen === 'start' && !screensaver && !dock && (
         <StartScreen
           pursuit={pursuit}
+          onDock={() => setDock(true)}
+          fleet={fleet}
           onSelectPursuit={setPursuit}
           onPlay={startGame}
           onLeaderboard={() => setShowLeaderboard(true)}
-          onHowToPlay={() => setShowTutorial(true)}
+          onHowToPlay={() => {
+            enter({ lockOrientation: false })
+            setShowTutorial(true)
+          }}
           onOpenSettings={() => setShowSettings(true)}
+          fullscreen={isFullscreen}
+          onFullscreen={() => isFullscreen ? exit() : enter({ lockOrientation: false })}
           onScreensaver={overlayOpen ? undefined : enterScreensaver}
           audioOn={sound.audioOn}
           onToggleAudio={sound.toggleAudio}
@@ -602,7 +708,11 @@ export default function App() {
       )}
       {/* First-play tutorial — over the start screen only (top of the stack). */}
       {screen === 'start' && showTutorial && (
-        <Tutorial onDone={() => setShowTutorial(false)} />
+        <Tutorial
+          fullscreen={isFullscreen}
+          onEnterFullscreen={() => enter({ lockOrientation: false })}
+          onDone={() => setShowTutorial(false)}
+        />
       )}
       {screen === 'paused' && (
         <PauseScreen

@@ -2,9 +2,9 @@ const NET_RADIUS = 39
 const WARNING_SECONDS = 1.4
 const TILE = 64
 
-export function createBoat(world, history = []) {
+export function createBoat(world, history = [], tier = 0) {
   return {
-    world, x: world.width / 2, y: world.height * .15, angle: Math.PI / 2,
+    world, tier, casts: 0, x: world.width / 2, y: world.height * .15, angle: Math.PI / 2,
     cooldown: 2.5, attack: null, lastAttack: null, previousAttack: null, tile: null, trail: history.slice(-96),
   }
 }
@@ -49,7 +49,7 @@ export function advanceBoat(boat, shark, seconds, fish = []) {
   const dy = next.y - boat.y
   const distance = Math.hypot(dx, dy)
   if (distance > 1) {
-    const fraction = Math.min(1, seconds * 165 / distance)
+    const fraction = Math.min(1, seconds * (165 + 5 * boat.tier) / distance)
     boat.x += dx * fraction
     boat.y += dy * fraction
     boat.angle = Math.atan2(dy, dx)
@@ -74,11 +74,14 @@ export function advanceBoat(boat, shark, seconds, fish = []) {
       if (attack.remaining <= 3 && Math.hypot(sx, sy) <= 20) return true
     }
     if (attack.remaining > 0) return false
-    const captured = attack.kind === 'net' ? Math.hypot(sx, sy) <= NET_RADIUS
+    const radius = Math.hypot(sx, sy)
+    const captured = attack.kind === 'wake' ? radius >= 28 && radius <= 57
+      : attack.kind === 'cross' ? Math.min(Math.abs(sx), Math.abs(sy)) <= 9 && Math.max(Math.abs(sx), Math.abs(sy)) <= 67
+      : attack.kind === 'net' ? Math.hypot(sx, sy) <= NET_RADIUS
       : attack.kind === 'spear' && Math.abs(attack.vertical ? sx : sy) <= 10 &&
         Math.abs(attack.vertical ? sy : sx) <= 82
     boat.attack = null
-    boat.cooldown = 2.4
+    boat.cooldown = 2.4 - .09 * boat.tier
     return captured
   }
   boat.cooldown -= seconds
@@ -86,8 +89,11 @@ export function advanceBoat(boat, shark, seconds, fish = []) {
     const nearbyFish = fish.some(f => Math.hypot(f.x - next.x, f.y - next.y) < 135)
     const choices = boat.step ? ['spear', 'net'] : ['net', 'spear']
     if (nearbyFish) choices.unshift('bait')
-    const kind = choices.find(k => k !== boat.lastAttack && k !== boat.previousAttack)
+    let kind = choices.find(k => k !== boat.lastAttack && k !== boat.previousAttack)
       || choices.find(k => k !== boat.lastAttack)
+    boat.casts++
+    if (boat.tier >= 3 && boat.casts % 3 === 0) kind = 'wake'
+    if (boat.tier >= 6 && boat.casts % 4 === 0) kind = 'cross'
     boat.previousAttack = boat.lastAttack
     boat.lastAttack = kind
     boat.attack = { ...next, kind, vertical: Math.abs(boat.step?.row || 0) > Math.abs(boat.step?.col || 0),
@@ -99,6 +105,27 @@ export function advanceBoat(boat, shark, seconds, fish = []) {
 export function drawBoat(ctx, boat, camera) {
   ctx.save()
   ctx.translate(-camera.x, -camera.y)
+  if (boat.attack?.kind === 'wake' || boat.attack?.kind === 'cross') {
+    const a = boat.attack
+    ctx.save()
+    ctx.translate(a.x, a.y)
+    ctx.fillStyle = 'rgba(245,161,111,.36)'
+    ctx.strokeStyle = '#ffc295'
+    if (a.kind === 'wake') {
+      ctx.beginPath()
+      ctx.arc(0,0,57,0,2*Math.PI)
+      ctx.moveTo(28,0)
+      ctx.arc(0,0,28,0,2*Math.PI,true)
+      ctx.fill('evenodd')
+      ctx.stroke()
+    } else {
+      ctx.fillRect(-67,-9,134,18)
+      ctx.fillRect(-9,-67,18,134)
+      ctx.strokeRect(-67,-9,134,18)
+      ctx.strokeRect(-9,-67,18,134)
+    }
+    ctx.restore()
+  }
   if (boat.attack?.kind === 'net') {
     const { x, y, remaining } = boat.attack
     ctx.save()

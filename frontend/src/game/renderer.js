@@ -13,6 +13,7 @@
 // (= SHARK_MOUTH_OFFSET). Sprite colours come from the active theme
 // (constants/theme.js). The joystick is intentionally invisible (Session 8),
 // so there is no joystick drawing.
+import { SHARKS } from './sharks.js'
 import { inCrevice } from './bedrock.js'
 import { theme } from '../constants/theme.js'
 
@@ -100,12 +101,27 @@ export function drawSchool(ctx, fishList, camera, predator, detectRadius, bed = 
 // the catch point (camera is 1:1).
 //
 // A hammerhead seen from above, with swept pectorals and a crescent tail.
-export function drawShark(ctx, x, y, angle) {
+export function drawShark(ctx, x, y, angle, id = 'hammer') {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(angle)
   ctx.shadowColor = theme.shark.glow
   ctx.shadowBlur = 5
+  if (id !== 'hammer') {
+    const tiger = id === 'tiger'
+    patch(ctx, SHARKS[id].color, [28,0,18,-5,7,-7,-6,-5,-14,-16,-12,-5,-21,-2,-32,-11,-28,-2,-23,0,-31,10,-21,2,-11,4,-14,16,-2,6,12,6,22,3])
+    ctx.shadowBlur = 0
+    patch(ctx, tiger ? '#f1cb93' : '#badbf1', [27,0,14,-3,-12,-2,-18,0,10,0,19,2])
+    if (tiger) for (const x of [-8,-3,2,7]) patch(ctx,'#654b40',[x,-4,x+3,-4,x+1,2])
+    ctx.fillStyle = '#152c39'
+    for (const side of [-1,1]) {
+      ctx.beginPath()
+      ctx.arc(18,side*3,1.1,0,Math.PI*2)
+      ctx.fill()
+    }
+    ctx.restore()
+    return
+  }
   patch(ctx, '#749fa9', [28,0,27,-10,23,-12,20,-11,20,-5,9,-6,-3,-5,-13,-17,-12,-9,-8,-3,-22,-1,-32,-10,-29,-3,-25,0,-30,7,-31,10,-21,2,-8,3,-13,15,-10,15,0,5,10,6,20,5,20,11,24,12,27,9])
   ctx.shadowBlur = 0
   patch(ctx, '#aec9c6', [28,0,26,-9,23,-10,23,-3,12,-4,-5,-2,-20,0,11,-1,23,2,24,10,26,8])

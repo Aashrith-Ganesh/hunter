@@ -295,6 +295,14 @@ components:
 
 # DESIGN.md — Hunter
 
+## Shark dock and ability controls
+
+The dock uses the game renderer for portraits so players recognize their shark in the water. Use deep water (#091b29) behind slate panels (#142c38), with a muted blue border (#38515d). Reserve sand gold (#efc785) for coins and earned bonuses. Species accents are seafoam for Hammerhead, blue for Mako, and amber for Tiger.
+
+The dock presents one rotating three-dimensional mesh at a time, with previous and next arrows. Each entry presents its silhouette, species name, passive perk, active ability, and purchase or equip action in that order. Show the full coin price before purchase. Owned sharks can be equipped for free. Use the words **Equipped**, **Ready**, and **Active**, and show cooldowns in seconds so state is readable without color. The turntable scales to narrow screens and the dock scrolls on short screens.
+
+On touch devices the ability control sits in the lower corner opposite the joystick. A ring around the shark shows when its ability is active. Bloodthirst displays the actual movement bonus as a percentage.
+
 > The visual and interaction design system: palette, type, layout rules,
 > sprites, motion, copy voice, and UI components. Format follows
 > [google-labs-code/design.md](https://github.com/google-labs-code/design.md)

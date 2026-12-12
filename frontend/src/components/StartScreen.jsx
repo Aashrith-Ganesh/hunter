@@ -13,13 +13,13 @@ const DIFFICULTIES = [
 export default function StartScreen({
   pursuit = false,
   onSelectPursuit,
-  onPlay,
+  onPlay, onDock, fleet,
   onLeaderboard,
   onHowToPlay,
   onOpenSettings,
   // Optional: omit to hide the screensaver button (App omits it while the
   // Leaderboard / Settings / Tutorial overlays are open).
-  onScreensaver,
+  onScreensaver, onFullscreen, fullscreen,
   audioOn,
   onToggleAudio,
   difficulty,
@@ -70,8 +70,8 @@ export default function StartScreen({
           Android/iOS/Linux fonts. 44px minimum target (ROADMAP O1). */}
       {onScreensaver && (
         <button
-          onClick={onScreensaver}
-          aria-label="Enter fullscreen screensaver"
+          onClick={onFullscreen}
+          aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           className="absolute [left:calc(1rem_+_var(--safe-left))] [bottom:calc(1rem_+_var(--safe-bottom))] flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-700 px-3 py-2 text-slate-200 transition active:scale-95"
         >
           <svg
@@ -89,6 +89,7 @@ export default function StartScreen({
         </button>
       )}
 
+      {onScreensaver && <button className="menu-screensaver" onClick={onScreensaver} aria-label="Enter fullscreen screensaver">Screensaver</button>}
       <h1
         className={`font-extrabold tracking-[0.2em] ${
           isCompact ? 'text-3xl' : 'text-6xl sm:text-7xl'
@@ -162,12 +163,15 @@ export default function StartScreen({
           Play
         </button>
         </div>
+        <div className="flex items-center gap-2">
+        {onDock && <button className="dock-link" onClick={onDock}>Shark dock · {fleet.coins} coins</button>}
         <button
           onClick={onLeaderboard}
           className="rounded-xl border border-slate-600 px-8 py-2 text-sm font-semibold text-slate-200 transition active:scale-95"
         >
           Leaderboard
         </button>
+        </div>
         <button
           onClick={onHowToPlay}
           className="text-sm font-medium text-slate-400 underline-offset-4 transition hover:underline active:scale-95"

@@ -1,4 +1,6 @@
-# Hunter — Version One
+# Hunter — Version Two
+
+**[Play live on Cloudflare Workers](https://hunter.aashrithganesh-yammanoori.workers.dev)**
 
 Based on the original **Hunter**, created by [Jcube101](https://github.com/Jcube101/hunter). [Play the original game](https://hunter.job-joseph.com).
 

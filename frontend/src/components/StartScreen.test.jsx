@@ -106,7 +106,7 @@ describe('StartScreen', () => {
     // the safe-area insets, 44px minimum target (ROADMAP O1).
     it('is anchored bottom-left past the safe-area insets with a 44px minimum target', () => {
       render(<StartScreen {...baseProps} onScreensaver={() => {}} />)
-      const cls = screen.getByLabelText('Enter fullscreen screensaver').className
+      const cls = screen.getByLabelText('Enter fullscreen').className
       expect(cls).toContain('[left:calc(1rem_+_var(--safe-left))]')
       expect(cls).toContain('[bottom:calc(1rem_+_var(--safe-bottom))]')
       expect(cls).toContain('min-h-11')

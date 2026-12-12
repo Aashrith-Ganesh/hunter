@@ -17,14 +17,20 @@ export function useFullscreen(onExit) {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const onExitRef = useRef(onExit)
   onExitRef.current = onExit
+  const pendingRef = useRef(false)
 
   const enter = useCallback(async ({ lockOrientation = true } = {}) => {
     const el = document.documentElement
-    try {
-      if (el.requestFullscreen) await el.requestFullscreen()
-      else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen()
-    } catch {
-      // Fullscreen unavailable — run windowed, no error shown.
+    if (!document.fullscreenElement && !pendingRef.current) {
+      pendingRef.current = true
+      try {
+        if (el.requestFullscreen) await el.requestFullscreen()
+        else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen()
+      } catch {
+        // Fullscreen unavailable — run windowed, no error shown.
+      } finally {
+        pendingRef.current = false
+      }
     }
     if (!lockOrientation) return
     try {

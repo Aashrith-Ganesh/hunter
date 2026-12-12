@@ -54,3 +54,17 @@ it('anticipates a familiar turn even when the shark approaches from a new direct
   advanceBoat(boat, { x: 160, y: 160 }, .1)
   expect(boat.attack).toMatchObject({ x: 224, y: 160 })
 })
+
+it('adds wake rings and crossing lanes to higher-tier pursuit rounds', () => {
+  const boat = createBoat({width:400,height:400}, [], 9)
+  const shark = {x:boat.x,y:boat.y}
+  boat.casts = 2
+  boat.cooldown = 0
+  advanceBoat(boat,shark,.1)
+  expect(boat.attack.kind).toBe('wake')
+  expect(advanceBoat(boat,shark,1.5)).toBe(false)
+  boat.cooldown = 0
+  advanceBoat(boat,shark,.1)
+  expect(boat.attack.kind).toBe('cross')
+  expect(advanceBoat(boat,shark,1.5)).toBe(true)
+})

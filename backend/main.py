@@ -37,7 +37,7 @@ DIST_DIR = os.environ.get("HUNTER_DIST_DIR", os.path.join(BASE_DIR, "..", "front
 # frontend/src/constants/boids.js FISH_COUNT). A score above a mode's own fish
 # count is impossible and would otherwise be silently accepted by a single
 # global cap (Session 18 fix — see SPEC.md).
-MAX_SCORE_BY_DIFFICULTY = {"easy": 70, "normal": 60, "hardcore": 50}
+MAX_SCORE_BY_DIFFICULTY = {"easy": 130, "normal": 120, "hardcore": 110}  # initial school plus at most one replacement per second
 # Top-level Field ceiling (the loosest of the three); the real per-difficulty
 # check runs in LeaderboardEntry.check_score_ceiling below.
 MAX_SCORE = max(MAX_SCORE_BY_DIFFICULTY.values())
@@ -124,10 +124,14 @@ def init_db():
                 theme       TEXT    NOT NULL DEFAULT 'ocean',
                 difficulty  TEXT    NOT NULL DEFAULT 'normal',
                 platform    TEXT    NOT NULL,
+                client_id   TEXT,
                 created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        cols = [row[1] for row in conn.execute("PRAGMA table_info(leaderboard)").fetchall()]
+        if "client_id" not in cols:
+            conn.execute("ALTER TABLE leaderboard ADD COLUMN client_id TEXT")
 
 
 def fetch_top(difficulty, platform, limit=TOP_N):
@@ -146,13 +150,24 @@ def fetch_top(difficulty, platform, limit=TOP_N):
     return [dict(row) for row in rows]
 
 
-def insert_entry(name, score, theme, difficulty, platform):
-    """Insert a single leaderboard row."""
+def insert_entry(name, score, theme, difficulty, platform, client_id=None):
+    """Insert a single leaderboard row, replacing any older/lower row for the same client_id."""
     with get_connection() as conn:
+        if client_id:
+            row = conn.execute(
+                "SELECT MAX(score) AS best FROM leaderboard WHERE difficulty = ? AND platform = ? AND client_id = ?",
+                (difficulty, platform, client_id),
+            ).fetchone()
+            if row and row["best"] is not None and row["best"] > score:
+                return
+            conn.execute(
+                "DELETE FROM leaderboard WHERE difficulty = ? AND platform = ? AND client_id = ?",
+                (difficulty, platform, client_id),
+            )
         conn.execute(
-            "INSERT INTO leaderboard (name, score, theme, difficulty, platform) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (name, score, theme, difficulty, platform),
+            "INSERT INTO leaderboard (name, score, theme, difficulty, platform, client_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (name, score, theme, difficulty, platform, client_id),
         )
 
 
@@ -166,6 +181,7 @@ class LeaderboardEntry(BaseModel):
     theme: str = Field(default="ocean")
     difficulty: str = Field(default="normal")
     platform: str  # required — 'desktop' or 'mobile' (validated below)
+    client_id: str | None = Field(default=None, max_length=64)
 
     @field_validator("name")
     @classmethod
@@ -253,7 +269,8 @@ def get_leaderboard(difficulty: str | None = None, platform: str | None = None):
 @app.post("/api/leaderboard", status_code=201)
 def post_leaderboard(entry: LeaderboardEntry):
     """Opt-in submit. Only called when a player chooses to add their score."""
-    insert_entry(entry.name, entry.score, entry.theme, entry.difficulty, entry.platform)
+    client_id = entry.client_id.strip() if entry.client_id else None
+    insert_entry(entry.name, entry.score, entry.theme, entry.difficulty, entry.platform, client_id or None)
     return {"status": "added"}
 
 

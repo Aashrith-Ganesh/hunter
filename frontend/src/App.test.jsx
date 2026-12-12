@@ -475,3 +475,49 @@ it('saves learning when leaving mid-round without counting repeated checkpoints 
   act(() => window.dispatchEvent(new Event('pagehide')))
   expect(JSON.parse(localStorage.getItem('hunter_ecology_v1'))).toEqual(profile)
 })
+
+it('buys a shark in the dock and uses its ability in the next round', async () => {
+  localStorage.setItem('hunter_sharks_v1', JSON.stringify({ coins: 21, owned: ['hammer'], selected: 'hammer' }))
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: /Shark dock/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next shark' }))
+  fireEvent.click(screen.getByRole('button', { name: /Unlock · 20 coins/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+  const ability = await screen.findByRole('button', { name: /Gravity pull/ })
+  fireEvent.click(ability)
+  expect(ability).toBeDisabled()
+  expect(ability).toHaveTextContent('Active')
+  expect(JSON.parse(localStorage.getItem('hunter_sharks_v1')).coins).toBe(1)
+})
+
+it('prompts for fullscreen before first-run instructions and stays fullscreen across menu return', async () => {
+  localStorage.removeItem('hunter_tutorial_seen')
+  const requestFullscreen = vi.fn().mockResolvedValue(undefined)
+  const exitFullscreen = vi.fn().mockResolvedValue(undefined)
+  document.documentElement.requestFullscreen = requestFullscreen
+  document.exitFullscreen = exitFullscreen
+  Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true })
+
+  render(<App />)
+  expect(screen.getByText('Go Full Screen')).toBeInTheDocument()
+  expect(screen.queryByText('Predator Instinct')).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Enter Full Screen' }))
+  expect(requestFullscreen).toHaveBeenCalled()
+  expect(screen.getByText('Predator Instinct')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+  Object.defineProperty(document, 'fullscreenElement', { value: document.documentElement, configurable: true })
+  act(() => document.dispatchEvent(new Event('fullscreenchange')))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+  await forceRoundEnd(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+  await waitFor(() => expect(window.__hunter.stateRef.current).toBe('start'))
+  expect(exitFullscreen).not.toHaveBeenCalled()
+
+  delete document.documentElement.requestFullscreen
+  delete document.exitFullscreen
+  Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true })
+})

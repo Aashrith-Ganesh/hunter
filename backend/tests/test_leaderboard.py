@@ -110,9 +110,9 @@ def test_html_is_stored_raw_not_encoded(client):
 
 def test_score_bounds(client):
     assert client.post("/api/leaderboard", json=valid_entry(score=-1)).status_code == 422
-    assert client.post("/api/leaderboard", json=valid_entry(score=71)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(score=131)).status_code == 422
     assert client.post("/api/leaderboard", json=valid_entry(score=0)).status_code == 201
-    assert client.post("/api/leaderboard", json=valid_entry(score=70)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(score=130)).status_code == 201
 
 
 def test_score_must_be_integer(client):
@@ -259,14 +259,14 @@ def test_get_difficulty_and_platform_are_case_insensitive(client):
 def test_score_ceiling_is_per_difficulty_not_a_single_global_cap(client):
     # Hardcore spawns 50 fish -- a score of 65 is impossible and must be
     # rejected, even though it was previously under the old global cap of 70.
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=65)).status_code == 422
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=50)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=111)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="hardcore", score=110)).status_code == 201
     # Normal spawns 60 fish.
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=61)).status_code == 422
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=60)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=121)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="normal", score=120)).status_code == 201
     # Easy's ceiling (70) matches the old global cap -- unchanged behavior.
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=70)).status_code == 201
-    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=71)).status_code == 422
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=130)).status_code == 201
+    assert client.post("/api/leaderboard", json=valid_entry(difficulty="easy", score=131)).status_code == 422
 
 
 # --- D11c: compound-emoji (ZWJ) stripping is pinned as intended hardening ---
@@ -281,3 +281,15 @@ def test_zwj_compound_emoji_is_split_by_stripping(client):
     client.post("/api/leaderboard", json=valid_entry(name=family))
     board = client.get("/api/leaderboard?difficulty=easy&platform=desktop").json()
     assert board[0]["name"] == "\U0001F468\U0001F469\U0001F467"  # ZWJ removed, glyphs kept
+
+
+def test_replaces_old_record_for_same_client_id_when_higher_and_keeps_best(client):
+    assert client.post("/api/leaderboard", json=valid_entry(name="Aashrith", score=15, client_id="browser-1")).status_code == 201
+    # New record from same browser deletes the old 15 and inserts 25
+    assert client.post("/api/leaderboard", json=valid_entry(name="Aashrith", score=25, client_id="browser-1")).status_code == 201
+    # Lower score from same browser does not overwrite 25 or create a duplicate
+    assert client.post("/api/leaderboard", json=valid_entry(name="Aashrith", score=10, client_id="browser-1")).status_code == 201
+
+    board = client.get("/api/leaderboard?difficulty=easy&platform=desktop").json()
+    assert len(board) == 1
+    assert board[0]["score"] == 25

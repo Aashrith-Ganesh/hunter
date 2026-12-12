@@ -40,6 +40,17 @@ const MAX_NAME_LENGTH = 20
 const TOP_PREVIEW = 5
 const COMPACT_TOP_PREVIEW = 3 // ROADMAP.md B1 — cut rows so compact mode fits at 393px
 const BOARD_SIZE = 10 // top-N kept per board (matches backend LIMIT)
+const PLAYER_NAME_KEY = 'hunter_player_name'
+const CLIENT_ID_KEY = 'hunter_client_id'
+
+function getClientId() {
+  let id = localStorage.getItem(CLIENT_ID_KEY)
+  if (!id) {
+    id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    localStorage.setItem(CLIENT_ID_KEY, id)
+  }
+  return id
+}
 
 export default function EndScreen({ pursuit = false, captured = false, score, personalBest, isNewPB, difficulty, onPlayAgain, onMenu }) {
   // Compact layout for constrained heights (landscape phones) — see B1/B6/O25
@@ -59,7 +70,7 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
   // the player's own platform (LeaderboardList just displays the first few).
   const [status, setStatus] = useState('loading') // loading | ready | error
   const [entries, setEntries] = useState([])
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => localStorage.getItem(PLAYER_NAME_KEY) || '')
   const [submitState, setSubmitState] = useState('idle') // idle | posting | done | error
   const [showFull, setShowFull] = useState(false)
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine)
@@ -127,10 +138,18 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
   const handleSubmit = async () => {
     const trimmed = name.trim()
     if (!trimmed) return
+    localStorage.setItem(PLAYER_NAME_KEY, trimmed)
     setSubmitState('posting')
     try {
       // platform is always the player's real device, never a viewed board.
-      await postScore({ name: trimmed, score, theme: ACTIVE_THEME, difficulty, platform: myPlatform })
+      await postScore({
+        name: trimmed,
+        score,
+        theme: ACTIVE_THEME,
+        difficulty,
+        platform: myPlatform,
+        client_id: getClientId(),
+      })
       setSubmitState('done')
       loadPreview() // refresh so the player sees their entry
     } catch {
@@ -157,13 +176,14 @@ export default function EndScreen({ pursuit = false, captured = false, score, pe
         >
           You caught <span style={{ color: theme.accent }}>{score}</span>
         </h2>
+        <p className="text-sm" style={{ color: 'var(--dock-gold)' }}>+{Math.floor(score / 5)} coins earned</p>
         {difficulty && (
           <p
             className={`font-medium uppercase tracking-wider text-slate-500 ${
               isCompact ? 'text-xs' : '-mt-3 text-sm'
             }`}
           >
-            {pursuit ? (captured ? ({ net: 'Caught in the net', spear: 'Caught in the spear lane', bait: 'Caught by the bait trap' })[captured] : 'Escaped the boat') : cap(difficulty) + ' mode'}
+            {pursuit ? (captured ? ({ wake: 'Caught in the wake ring', cross: 'Caught in the crossing lanes', net: 'Caught in the net', spear: 'Caught in the spear lane', bait: 'Caught by the bait trap' })[captured] : 'Escaped the boat') : cap(difficulty) + ' mode'}
           </p>
         )}
 
