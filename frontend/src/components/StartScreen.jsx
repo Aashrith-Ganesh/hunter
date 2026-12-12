@@ -11,6 +11,8 @@ const DIFFICULTIES = [
 ]
 
 export default function StartScreen({
+  pursuit = false,
+  onSelectPursuit,
   onPlay,
   onLeaderboard,
   onHowToPlay,
@@ -31,9 +33,9 @@ export default function StartScreen({
   // Show the PB for the currently selected difficulty; updates when the player
   // switches difficulty. Each mode has its own key (hunter_pb_<difficulty>).
   useEffect(() => {
-    const stored = localStorage.getItem(`hunter_pb_${difficulty}`)
+    const stored = localStorage.getItem(`hunter_pb_${pursuit ? 'pursuit_' : ''}${difficulty}`)
     setPersonalBest(stored !== null ? parseInt(stored, 10) : null)
-  }, [difficulty])
+  }, [difficulty, pursuit])
 
   return (
     <div
@@ -97,7 +99,7 @@ export default function StartScreen({
       </h1>
 
       <p className={`max-w-sm text-slate-300 ${isCompact ? 'text-sm' : 'text-base'}`}>
-        Outmaneuver. Outsmart. Outscore.
+        {pursuit ? 'Dodge orange nets, sidestep red spear lanes, and steer clear of purple bait.' : 'Outmaneuver. Outsmart. Outscore.'}
       </p>
 
       {/* Theme selector hidden until v2 ships a second theme (Hunter v2
@@ -145,6 +147,11 @@ export default function StartScreen({
       </div>
 
       <div className={`flex flex-col items-center ${isCompact ? 'mt-0 gap-1.5' : 'mt-2 gap-3'}`}>
+        <div className="flex items-center gap-2">
+        <button type="button" aria-pressed={pursuit} onClick={() => onSelectPursuit(!pursuit)}
+          className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200 aria-pressed:border-orange-300 aria-pressed:text-orange-200">
+          Boat pursuit {pursuit ? 'on' : 'off'}
+        </button>
         <button
           onClick={onPlay}
           className={`rounded-xl px-12 text-lg font-bold text-slate-900 transition active:scale-95 ${
@@ -154,6 +161,7 @@ export default function StartScreen({
         >
           Play
         </button>
+        </div>
         <button
           onClick={onLeaderboard}
           className="rounded-xl border border-slate-600 px-8 py-2 text-sm font-semibold text-slate-200 transition active:scale-95"

@@ -1,3 +1,5 @@
+import { inCrevice } from './bedrock.js'
+import { underLedge } from './reef.js'
 // predator.js — pure predator movement + catch-detection math, extracted from
 // App.jsx's movePredator/onFrameUpdate closures (Session 18) so it can be unit
 // tested directly. No React, no refs, no side effects — same math as before,
@@ -97,13 +99,13 @@ export function stepPredatorInto(out, predator, input, world, dt) {
 // the predator's mouth point. Returns { survivors, caught } — `caught` is the
 // list of fish removed this frame (for particle bursts + score), `survivors`
 // is the remaining school in original order. Pure; does not mutate `fish`.
-export function resolveCatches(fish, predator) {
+export function resolveCatches(fish, predator, reefs = [], bed = null) {
   const mouthX = predator.x + Math.cos(predator.angle) * SHARK_MOUTH_OFFSET
   const mouthY = predator.y + Math.sin(predator.angle) * SHARK_MOUTH_OFFSET
   const survivors = []
   const caught = []
   for (const f of fish) {
-    if (Math.hypot(mouthX - f.x, mouthY - f.y) < HITBOX_RADIUS) {
+    if (Math.hypot(mouthX - f.x, mouthY - f.y) < HITBOX_RADIUS && !inCrevice(bed, f) && !reefs.some(reef => underLedge(f, reef))) {
       caught.push(f)
     } else {
       survivors.push(f)

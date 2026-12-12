@@ -19,6 +19,11 @@ import Tutorial from './components/Tutorial.jsx'
 import { Settings } from './components/Settings.jsx'
 import { RotationToast } from './components/RotationToast.jsx'
 import ScreensaverLayer from './components/ScreensaverLayer.jsx'
+import { sector, readMemory, learnRound } from './game/adaptation.js'
+import { createBedrock } from './game/bedrock.js'
+import { JOYSTICK_RADIUS, JOYSTICK_KNOB_RADIUS } from './constants/boids.js'
+import { createBoat, advanceBoat, drawBoat, forecast } from './game/boat.js'
+import { drawSeabed, createReefs, drawReefs } from './game/reef.js'
 import HUD from './components/HUD.jsx'
 import Minimap from './components/Minimap.jsx'
 
@@ -116,6 +121,14 @@ export default function App() {
 
   // Game refs that must not trigger re-renders each frame
   const scoreRef = useRef(0)
+  const [pursuit, setPursuit] = useState(false)
+  const routeRef = useRef(null)
+  const bedRef = useRef(null)
+  const memoryRef = useRef(null)
+  const catchesRef = useRef(null)
+  const [stickSide, setStickSide] = useState(() => localStorage.getItem('hunter_stick_side') === 'right' ? 'right' : 'left')
+  const boatRef = useRef(null)
+  const reefsRef = useRef([])
   const timeLeftRef = useRef(GAME_DURATION)
   const lastSecondRef = useRef(GAME_DURATION)
   const particlesRef = useRef([])
@@ -132,7 +145,7 @@ export default function App() {
   const [endData, setEndData] = useState({ score: 0, personalBest: 0, isNewPB: false })
 
   // Input + fullscreen
-  const { inputPosRef, joystickRef } = useInput(canvasRef, cameraRef)
+  const { inputPosRef, joystickRef, baseCenter } = useInput(canvasRef, cameraRef, stickSide)
   const handleFullscreenExit = useCallback(() => {
     // System/back-gesture fullscreen exit during play -> pause.
     if (stateRef.current === 'playing') pauseGame()
@@ -202,16 +215,22 @@ export default function App() {
   // dt = frame-normalized delta (motion), dtSeconds = wall-clock (timer).
   const onFrameUpdate = useCallback((dt, dtSeconds) => {
     movePredator(dt)
-    tickBoids(dt, fleeSettingsRef.current.FLEE_WEIGHT, fleeSettingsRef.current.FLEE_RADIUS)
+    if (!boatRef.current) forecast(routeRef.current, predatorRef.current)
+    if (boatRef.current && advanceBoat(boatRef.current, predatorRef.current, dtSeconds, fishRef.current)) {
+      endGame(boatRef.current.lastAttack)
+      return
+    }
+    tickBoids(dt, fleeSettingsRef.current.FLEE_WEIGHT, fleeSettingsRef.current.FLEE_RADIUS, memoryRef.current.danger)
 
     cameraRef.current = updateCamera(predatorRef.current, worldRef.current, viewportRef.current)
 
     // Catch detection (disabled during the spawn grace period — Fix 3).
     // Math lives in game/predator.js (extracted Session 18 for unit testing).
     if (!graceRef.current) {
-      const { survivors, caught } = resolveCatches(fishRef.current, predatorRef.current)
+      const { survivors, caught } = resolveCatches(fishRef.current, predatorRef.current, reefsRef.current, bedRef.current)
       if (caught.length > 0) {
         for (const f of caught) {
+          catchesRef.current[sector(f, worldRef.current)]++
           particlesRef.current = particlesRef.current.concat(spawnParticles(f.x, f.y))
         }
         scoreRef.current += caught.length
@@ -234,6 +253,7 @@ export default function App() {
     if (whole !== lastSecondRef.current) {
       lastSecondRef.current = whole
       setDisplayTime(whole)
+      if (whole > 0 && whole % 5 === 0) saveLearning()
     }
 
     if (timeLeftRef.current <= 0 || fishRef.current.length === 0) {
@@ -266,18 +286,42 @@ export default function App() {
       )
       shakeRef.current -= 1
     }
-    drawSchool(ctx, fishRef.current, cam, predatorRef.current, fleeSettingsRef.current.FLEE_RADIUS)
+    const bed = bedRef.current
+    if (bed) ctx.drawImage(bed.canvas, -cam.x, -cam.y, bed.world.width, bed.world.height)
+    drawSeabed(ctx, reefsRef.current, cam)
+    drawSchool(ctx, fishRef.current, cam, predatorRef.current, fleeSettingsRef.current.FLEE_RADIUS, bed)
+    drawReefs(ctx, reefsRef.current, cam)
     const ss = worldToScreen(predatorRef.current.x, predatorRef.current.y, cam)
     drawShark(ctx, ss.x, ss.y, predatorRef.current.angle)
     drawParticles(ctx, particlesRef.current, cam)
+    if (boatRef.current) drawBoat(ctx, boatRef.current, cam)
     ctx.restore()
+
+    if (isTouchDevice()) {
+      const center = baseCenter(vp)
+      const stick = joystickRef.current
+      ctx.save()
+      ctx.lineWidth = 2
+      for (const [x, y, radius, fill] of [
+        [center.x, center.y, JOYSTICK_RADIUS, 'rgba(10,33,47,.58)'],
+        [center.x + stick.dx, center.y + stick.dy, JOYSTICK_KNOB_RADIUS, stick.active ? '#6cdae2' : '#52899b'],
+      ]) {
+        ctx.beginPath()
+        ctx.arc(x, y, radius, 0, Math.PI * 2)
+        ctx.fillStyle = fill
+        ctx.strokeStyle = '#a1d3d6'
+        ctx.fill()
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
 
     // Minimap on its own canvas (no shake).
     const mm = minimapRef.current
     if (mm) {
       drawMinimap(mm.getContext('2d'), fishRef.current, predatorRef.current, worldRef.current, theme)
     }
-  }, [fishRef, predatorRef, worldRef])
+  }, [fishRef, predatorRef, worldRef, stickSide])
 
   const { start, stop } = useGameLoop(onFrameUpdate, onFrameDraw)
 
@@ -302,6 +346,14 @@ export default function App() {
       height: vp.height * WORLD_HEIGHT_MULTIPLIER,
     }
     const count = FISH_COUNT[difficulty]
+    memoryRef.current = readMemory()
+    catchesRef.current = Array(16).fill(0)
+    if (!bedRef.current || bedRef.current.world.width !== world.width || bedRef.current.world.height !== world.height) {
+      bedRef.current = createBedrock(world)
+    }
+    routeRef.current = createBoat(world, memoryRef.current.trail)
+    boatRef.current = pursuit ? routeRef.current : null
+    reefsRef.current = createReefs(world)
     init(count, world)
 
     // Minimap sized to ~15% viewport width, proportional to world aspect.
@@ -328,7 +380,7 @@ export default function App() {
     setGameState('playing')
     start()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enter, init, start, setGameState, sizeCanvas, difficulty])
+  }, [enter, init, start, setGameState, sizeCanvas, difficulty, pursuit])
 
   // Ambient keeps looping seamlessly across start <-> playing <-> paused; only a
   // game-over stops it (endGame). So pause/resume/quit don't touch the ambient.
@@ -344,12 +396,20 @@ export default function App() {
   }, [enter, start, setGameState])
 
   const quitGame = useCallback(() => {
+    if (stateRef.current === 'paused') saveLearning()
     stop()
     exit()
     setGameState('start')
   }, [stop, exit, setGameState])
 
-  function endGame() {
+  // Recompute from the immutable round-start profile. Repeated checkpoints
+  // replace this round's contribution without counting the same catches twice.
+  function saveLearning() {
+    if (memoryRef.current) learnRound(memoryRef.current, catchesRef.current, routeRef.current)
+  }
+
+  function endGame(captured = false) {
+    saveLearning()
     stop()
     exit()
     soundRef.current.stopAmbient()
@@ -360,7 +420,7 @@ export default function App() {
     // declaration for why (Session 22 Bug 1: endGame is called from a
     // permanently-memoized closure that would otherwise freeze `difficulty`
     // at whatever it was on App's first render).
-    const pbKey = `hunter_pb_${difficultyRef.current}`
+    const pbKey = `hunter_pb_${boatRef.current ? 'pursuit_' : ''}${difficultyRef.current}`
     const currentPB = parseInt(localStorage.getItem(pbKey) || '0', 10)
     const score = scoreRef.current
     const isNewPB = isNewPersonalBest(score, currentPB)
@@ -368,7 +428,7 @@ export default function App() {
     // Game-over tone always; on a new PB, follow it with a congrats sting.
     soundRef.current.playEnd()
     if (isNewPB) setTimeout(() => soundRef.current.playCongrats(), 800)
-    setEndData({ score, personalBest: isNewPB ? score : currentPB, isNewPB })
+    setEndData({ captured, score, personalBest: isNewPB ? score : currentPB, isNewPB })
     setGameState('end')
   }
 
@@ -410,8 +470,19 @@ export default function App() {
     const onVisibilityChange = () => {
       if (document.hidden && stateRef.current === 'playing') pauseGame()
     }
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+    const checkpoint = () => {
+      if (['playing', 'paused'].includes(stateRef.current)) saveLearning()
+    }
+    const onHidden = () => {
+      if (document.hidden) checkpoint()
+      onVisibilityChange()
+    }
+    document.addEventListener('visibilitychange', onHidden)
+    window.addEventListener('pagehide', checkpoint)
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden)
+      window.removeEventListener('pagehide', checkpoint)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -486,9 +557,9 @@ export default function App() {
         style={{ visibility: isGameView ? 'visible' : 'hidden' }}
       />
 
-      {isGameView && <Minimap ref={minimapRef} width={minimapSize.width} height={minimapSize.height} />}
+      {isGameView && <Minimap left={isTouchDevice() && stickSide === 'right'} ref={minimapRef} width={minimapSize.width} height={minimapSize.height} />}
       {screen === 'playing' && (
-        <HUD score={displayScore} timeLeft={displayTime} difficulty={difficulty} />
+        <HUD score={displayScore} timeLeft={displayTime} difficulty={difficulty} onPause={pauseGame} />
       )}
 
       {/* Attract mode — autonomous Boids sim behind the start-screen UI. Mounted
@@ -500,6 +571,8 @@ export default function App() {
       {screen === 'start' && screensaver && <ScreensaverLayer onExit={exitScreensaver} />}
       {screen === 'start' && !screensaver && (
         <StartScreen
+          pursuit={pursuit}
+          onSelectPursuit={setPursuit}
           onPlay={startGame}
           onLeaderboard={() => setShowLeaderboard(true)}
           onHowToPlay={() => setShowTutorial(true)}
@@ -520,6 +593,8 @@ export default function App() {
       {/* Settings — over the start screen, below the tutorial (z-order). */}
       {screen === 'start' && showSettings && (
         <Settings
+          stickSide={stickSide}
+          onStickSide={side => { setStickSide(side); localStorage.setItem('hunter_stick_side', side) }}
           onClose={() => setShowSettings(false)}
           audioOn={sound.audioOn}
           onToggleAudio={sound.toggleAudio}
@@ -539,6 +614,8 @@ export default function App() {
       )}
       {screen === 'end' && (
         <EndScreen
+          pursuit={pursuit}
+          captured={endData.captured}
           score={endData.score}
           personalBest={endData.personalBest}
           isNewPB={endData.isNewPB}

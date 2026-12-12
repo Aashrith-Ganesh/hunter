@@ -22,7 +22,7 @@ import {
   JOYSTICK_ACTIVATE_RADIUS,
 } from '../constants/boids.js'
 
-export function useInput(canvasRef, cameraRef) {
+export function useInput(canvasRef, cameraRef, side = 'left') {
   const inputPosRef = useRef(null)
   // Render state for drawJoystick: active flag + clamped knob offset (px) from
   // base center, in screen space.
@@ -39,6 +39,10 @@ export function useInput(canvasRef, cameraRef) {
   // far more often than the inset could plausibly change.
   const insetRef = useRef({ left: 0, bottom: 0 })
 
+  const baseCenter = (rect) => ({
+    x: side === 'right' ? rect.width - JOYSTICK_BASE_X - insetRef.current.right : JOYSTICK_BASE_X + insetRef.current.left,
+    y: rect.height - JOYSTICK_BASE_Y - insetRef.current.bottom,
+  })
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return undefined
@@ -58,6 +62,7 @@ export function useInput(canvasRef, cameraRef) {
       const left = parseFloat(cs.getPropertyValue('--safe-left'))
       const bottom = parseFloat(cs.getPropertyValue('--safe-bottom'))
       insetRef.current = {
+        right: parseFloat(cs.getPropertyValue('--safe-right')) || 0,
         left: Number.isFinite(left) ? left : 0,
         bottom: Number.isFinite(bottom) ? bottom : 0,
       }
@@ -69,10 +74,7 @@ export function useInput(canvasRef, cameraRef) {
     // Base center in canvas-local screen coords (bottom-left). JOYSTICK_MARGIN
     // is the primary spacing (B9); the safe-area inset adds on top of it when
     // a device reports one, so the two compose rather than fight.
-    const baseCenter = (rect) => ({
-      x: JOYSTICK_BASE_X + insetRef.current.left,
-      y: rect.height - JOYSTICK_BASE_Y - insetRef.current.bottom,
-    })
+
 
     // Compute direction + knob offset from a touch point relative to base center.
     const applyStick = (localX, localY) => {
@@ -163,6 +165,7 @@ export function useInput(canvasRef, cameraRef) {
     window.addEventListener('blur', onStrand)
 
     return () => {
+      onStrand()
       canvas.removeEventListener('mousemove', onMouseMove)
       canvas.removeEventListener('touchstart', onTouchStart)
       canvas.removeEventListener('touchmove', onTouchMove)
@@ -173,7 +176,7 @@ export function useInput(canvasRef, cameraRef) {
       window.removeEventListener('resize', readInsets)
       window.removeEventListener('orientationchange', readInsets)
     }
-  }, [canvasRef, cameraRef])
+  }, [canvasRef, cameraRef, side])
 
-  return { inputPosRef, joystickRef }
+  return { inputPosRef, joystickRef, baseCenter }
 }

@@ -41,7 +41,7 @@ const TOP_PREVIEW = 5
 const COMPACT_TOP_PREVIEW = 3 // ROADMAP.md B1 — cut rows so compact mode fits at 393px
 const BOARD_SIZE = 10 // top-N kept per board (matches backend LIMIT)
 
-export default function EndScreen({ score, personalBest, isNewPB, difficulty, onPlayAgain, onMenu }) {
+export default function EndScreen({ pursuit = false, captured = false, score, personalBest, isNewPB, difficulty, onPlayAgain, onMenu }) {
   // Compact layout for constrained heights (landscape phones) — see B1/B6/O25
   // below. Full content (heading + mode + PB + new-PB + name input + 5-row
   // preview + actions) can exceed 580 CSS px against a ~393px landscape
@@ -76,6 +76,7 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
   const previewRequestIdRef = useRef(0)
 
   const loadPreview = useCallback(async () => {
+    if (pursuit) return
     const requestId = ++previewRequestIdRef.current
     setStatus('loading')
     try {
@@ -87,7 +88,7 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
       if (previewRequestIdRef.current !== requestId) return // superseded — ignore
       setStatus('error')
     }
-  }, [difficulty, myPlatform])
+  }, [difficulty, myPlatform, pursuit])
 
   useEffect(() => {
     loadPreview()
@@ -162,7 +163,7 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
               isCompact ? 'text-xs' : '-mt-3 text-sm'
             }`}
           >
-            {cap(difficulty)} mode
+            {pursuit ? (captured ? ({ net: 'Caught in the net', spear: 'Caught in the spear lane', bait: 'Caught by the bait trap' })[captured] : 'Escaped the boat') : cap(difficulty) + ' mode'}
           </p>
         )}
 
@@ -181,7 +182,7 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
 
         {/* Offline: submission is a dead end, not a fallback case (see file
             header note) — a clear message instead of a doomed name input/POST. */}
-        {isOffline && (
+        {!pursuit && isOffline && (
           <p className="text-sm text-slate-400">
             You&apos;re offline. Scores can&apos;t be submitted right now.
           </p>
@@ -191,7 +192,7 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
             Compact: input and button sit side by side instead of stacked,
             since 851px of width is not the constraint here, 393px of height
             is (B1) — that alone cuts this block's footprint roughly in half. */}
-        {canSubmit && submitState !== 'done' && (
+        {!pursuit && canSubmit && submitState !== 'done' && (
           <div className="flex flex-col items-center gap-2">
             <div className={`flex items-center gap-2 ${isCompact ? 'flex-row' : 'flex-col'}`}>
               <input
@@ -228,12 +229,12 @@ export default function EndScreen({ score, personalBest, isNewPB, difficulty, on
             5 rows normally; 3 in compact (B1) — rows are single-line
             (LeaderboardList truncates names), so this is the one place row
             count actually controls the section's height. */}
-        <div className={`flex flex-col items-center gap-2 ${isCompact ? 'mt-0' : 'mt-1'}`}>
+        {!pursuit && <div className={`flex flex-col items-center gap-2 ${isCompact ? 'mt-0' : 'mt-1'}`}>
           <span className="text-xs uppercase tracking-widest text-slate-500">
             Top scores: {cap(difficulty)} · {cap(myPlatform)}
           </span>
           <LeaderboardList status={status} entries={entries} limit={topPreviewLimit} />
-        </div>
+        </div>}
 
         {/* Play Again stays the primary action; Menu is a secondary sibling that
             returns to the start screen (same transition as Pause → Quit, so

@@ -1,10 +1,8 @@
-# Hunter
+# Hunter — Version One
 
-🔴 **Live at [hunter.job-joseph.com](https://hunter.job-joseph.com)**
+Based on the original **Hunter**, created by [Jcube101](https://github.com/Jcube101/hunter). [Play the original game](https://hunter.job-joseph.com).
 
-**Hunter** is a browser-based predator game built on the Boids flocking algorithm. You control a shark hunting a school of fish, and your only goal is to catch as many as you can in 60 seconds. There's no scripted AI and no difficulty curve — the school's intelligence is pure emergence. Approach head-on and it scatters; learn to herd, corner, and cut angles, and the fish teach you how to hunt them. You're not fighting fish. You're fighting emergence.
-
-🎮 **Play it live:** [hunter.job-joseph.com](https://hunter.job-joseph.com)
+In this edition, hunt a school of fish through a fractured seabed or enable Boat pursuit to dodge nets, spear lanes, and bait traps. Fish remember where they were caught, and the boat learns recurring routes. Learning is saved every five seconds during play, when leaving the page, and at the end of a round. Use the same browser and game address to keep your history. Clearing site data resets it.
 
 ---
 

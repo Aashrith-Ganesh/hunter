@@ -266,6 +266,8 @@ export function updateFishInto(out, fish, allFish, predator, world, dt = 1, flee
 // from `fish` (see the safety note above) — useBoids.js maintains this via
 // double-buffering (ping-ponging two arrays, only reallocating either when
 // the school's length changes, i.e. on a catch).
+import { sector } from './adaptation.js'
+
 export function updateSchoolInto(
   next,
   fish,
@@ -274,9 +276,11 @@ export function updateSchoolInto(
   dt = 1,
   fleeWeight = FLEE_WEIGHT,
   fleeRadius = FLEE_RADIUS,
+  danger,
 ) {
   for (let i = 0; i < fish.length; i++) {
-    updateFishInto(next[i], fish[i], fish, predator, world, dt, fleeWeight, fleeRadius)
+    const risk = danger ? danger[sector(fish[i], world)] : 0
+    updateFishInto(next[i], fish[i], fish, predator, world, dt, fleeWeight * (1 + .3 * risk), fleeRadius * (1 + .4 * risk))
   }
   return next
 }

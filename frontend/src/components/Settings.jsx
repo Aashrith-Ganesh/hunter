@@ -44,7 +44,7 @@ function Toggle({ label, description, on, onChange }) {
 // min-h-full centering on the inner div — same pattern as EndScreen/
 // Tutorial/LeaderboardOverlay, B6) is the same story: a safety net that
 // isn't load-bearing today.
-export function Settings({ onClose, audioOn, onToggleAudio }) {
+export function Settings({ onClose, audioOn, onToggleAudio, stickSide, onStickSide }) {
   const isCompact = useCompactViewport()
   return (
     <div
@@ -82,6 +82,13 @@ export function Settings({ onClose, audioOn, onToggleAudio }) {
           />
         </div>
 
+        {onStickSide && <label className="flex items-center gap-4 text-sm text-slate-200">
+          Mobile joystick
+          <select className="rounded-lg bg-slate-800 px-3 py-2" value={stickSide} onChange={e => onStickSide(e.target.value)}>
+            <option value="left">Left side</option><option value="right">Right side</option>
+          </select>
+        </label>}
+
         <button
           onClick={onClose}
           className={`rounded-xl border border-slate-600 px-10 text-sm font-semibold text-slate-200 transition active:scale-95 ${
@@ -90,6 +97,10 @@ export function Settings({ onClose, audioOn, onToggleAudio }) {
         >
           Back
         </button>
+        <a href="https://github.com/Jcube101/hunter" target="_blank" rel="noreferrer"
+          className="text-xs text-slate-400 underline underline-offset-4">
+          Original Hunter by Jcube101
+        </a>
       </div>
     </div>
   )

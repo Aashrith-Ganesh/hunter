@@ -176,3 +176,12 @@ describe('resolveCatches', () => {
     expect(fish).toEqual(snapshot)
   })
 })
+
+it('protects fish under a reef ledge until they swim out', () => {
+  const predator = { x: 0, y: 0, angle: 0 }
+  const reef = { x: SHARK_MOUTH_OFFSET - 4, y: 0, rx: 4, ry: 2 }
+  const fish = { x: SHARK_MOUTH_OFFSET, y: 0 }
+  expect(resolveCatches([fish], predator, [reef]).survivors).toEqual([fish])
+  fish.x += 1
+  expect(resolveCatches([fish], predator, [reef]).caught).toEqual([fish])
+})

@@ -41,7 +41,7 @@ export function useBoids() {
   // Run one simulation tick using the current predator (set by App each frame).
   // `dt` is the frame-normalized delta; `fleeWeight`/`fleeRadius` come from the
   // selected difficulty (App locks them at game start). Returns the updated array.
-  const update = useCallback((dt = 1, fleeWeight, fleeRadius) => {
+  const update = useCallback((dt = 1, fleeWeight, fleeRadius, danger) => {
     const fish = fishRef.current
     let buffer = bufferRef.current
     // A catch shrank the school since the last tick (App.jsx assigns
@@ -50,7 +50,7 @@ export function useBoids() {
     // tick. This only runs on a catch, not every frame.
     if (buffer.length !== fish.length) buffer = makeBuffer(fish.length)
 
-    updateSchoolInto(buffer, fish, predatorRef.current, worldRef.current, dt, fleeWeight, fleeRadius)
+    updateSchoolInto(buffer, fish, predatorRef.current, worldRef.current, dt, fleeWeight, fleeRadius, danger)
     bufferRef.current = fish // this tick's input becomes next tick's buffer
     fishRef.current = buffer
     return fishRef.current

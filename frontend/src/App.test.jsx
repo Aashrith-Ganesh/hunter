@@ -176,6 +176,15 @@ describe('App — visibilitychange pauses an in-progress round (O21/A2)', () => 
     Object.defineProperty(document, 'hidden', { value: false, configurable: true })
   })
 
+  it('pauses from the in-game control and resumes the same round', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause game' }))
+    expect(window.__hunter.stateRef.current).toBe('paused')
+    fireEvent.click(screen.getByRole('button', { name: /resume/i }))
+    await waitFor(() => expect(window.__hunter.stateRef.current).toBe('playing'))
+  })
+
   it('pauses the round when the document is hidden mid-play, without needing fullscreenchange', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Play' }))
@@ -443,4 +452,26 @@ describe('App — screensaver mode', () => {
     await waitFor(() => expect(window.__hunter.stateRef.current).toBe('start'))
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
   })
+})
+
+it('keeps boat pursuit results separate from classic scores', async () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: /boat pursuit/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Normal' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+  await forceRoundEnd(3)
+  expect(screen.getByText('Escaped the boat')).toBeInTheDocument()
+  expect(localStorage.getItem('hunter_pb_pursuit_normal')).toBe('3')
+  expect(localStorage.getItem('hunter_pb_normal')).toBeNull()
+})
+
+it('saves learning when leaving mid-round without counting repeated checkpoints twice', async () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+  await waitFor(() => expect(window.__hunter.stateRef.current).toBe('playing'))
+  act(() => window.dispatchEvent(new Event('pagehide')))
+  const profile = JSON.parse(localStorage.getItem('hunter_ecology_v1'))
+  expect(profile.rounds).toBe(1)
+  act(() => window.dispatchEvent(new Event('pagehide')))
+  expect(JSON.parse(localStorage.getItem('hunter_ecology_v1'))).toEqual(profile)
 })

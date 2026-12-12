@@ -30,13 +30,13 @@ const SLIDES = [
   },
   {
     title: 'On the Prowl',
-    body: 'On mobile, press and drag anywhere in the bottom-left corner; the joystick is invisible. On desktop, the predator follows the mouse cursor.',
+    body: 'On mobile, drag the visible joystick. Choose its side in Settings. On desktop, the predator follows the mouse cursor.',
     w: 260,
     h: 130,
   },
   {
     title: '60 Seconds',
-    body: 'Catch as many as you can before time runs out. Good luck.',
+    body: 'Fish are safe under coral ledges. Catch them as they emerge.',
     w: 120,
     h: 120,
   },

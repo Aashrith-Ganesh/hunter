@@ -1,32 +1,33 @@
-// HUD.jsx — score + timer as positioned divs OVER the canvas (not drawn on it).
-// Per SPEC.md's React/Canvas boundary, the HUD is React, the game is canvas.
-
 import { theme } from '../constants/theme.js'
-import { LOW_TIME_THRESHOLD } from '../constants/boids.js'
+import { GAME_DURATION, LOW_TIME_THRESHOLD } from '../constants/boids.js'
 import { formatTime } from '../utils/time.js'
 
-export default function HUD({ score, timeLeft, difficulty }) {
-  const low = timeLeft <= LOW_TIME_THRESHOLD
-  const modeLabel = difficulty ? difficulty[0].toUpperCase() + difficulty.slice(1) : ''
+export default function HUD({ score, timeLeft, difficulty, onPause }) {
+  const clockColor = timeLeft <= LOW_TIME_THRESHOLD ? theme.hud.timerLow : theme.accent
 
   return (
-    // pointer-events-none so the HUD never intercepts canvas input
-    <div className="pointer-events-none absolute inset-0 select-none">
-      <div className="absolute left-5 top-4">
-        <div className="text-3xl font-bold tabular-nums" style={{ color: theme.hud.text }}>
-          {score}
-        </div>
-        {modeLabel && (
-          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            {modeLabel}
-          </div>
-        )}
+    <div className="hunt-hud pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between select-none">
+      <div className="hunt-readout">
+        <span className="hunt-label">Catch · {difficulty}</span>
+        <strong className="block text-2xl leading-tight tabular-nums">{score}</strong>
       </div>
-      <div
-        className={`absolute right-5 top-4 text-3xl font-bold tabular-nums ${low ? 'animate-pulse' : ''}`}
-        style={{ color: low ? theme.hud.timerLow : theme.hud.text }}
-      >
-        {formatTime(timeLeft)}
+      <div className="flex items-start gap-2">
+        <div className="hunt-readout relative overflow-hidden">
+          <span className="hunt-label">Time left</span>
+          <strong className="block text-2xl leading-tight tabular-nums" style={{ color: clockColor }}>
+            {formatTime(timeLeft)}
+          </strong>
+          <span aria-hidden="true" className="hunt-clock-track">
+            <span className="block h-full origin-left" style={{
+              background: clockColor,
+              transform: `scaleX(${timeLeft / GAME_DURATION})`,
+            }} />
+          </span>
+        </div>
+        <button type="button" aria-label="Pause game" onClick={onPause}
+          className="hunt-pause pointer-events-auto flex items-center justify-center gap-1">
+          <span aria-hidden="true" /><span aria-hidden="true" />
+        </button>
       </div>
     </div>
   )

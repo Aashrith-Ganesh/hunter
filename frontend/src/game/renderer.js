@@ -13,6 +13,7 @@
 // (= SHARK_MOUTH_OFFSET). Sprite colours come from the active theme
 // (constants/theme.js). The joystick is intentionally invisible (Session 8),
 // so there is no joystick drawing.
+import { inCrevice } from './bedrock.js'
 import { theme } from '../constants/theme.js'
 
 // Heading helper: prefer an explicit angle (predator uses one with a jitter
@@ -32,9 +33,7 @@ export function drawBackground(ctx, viewport, theme) {
 
 // Resolved once at module load (ACTIVE_THEME is a build-time constant), so the
 // per-fish draw path reads plain locals, same as when these were literals.
-const FISH_CALM_COLOR = theme.fish.calm // not within flee radius
 const FISH_FLEE_COLOR = theme.fish.flee // within FLEE_RADIUS of the predator
-const FISH_CALM_TAIL = theme.fish.calmTail
 const FISH_FLEE_TAIL = theme.fish.fleeTail
 // Glow: a bright halo, deliberately LIGHTER than the teal body so it reads as a
 // distinct glow (a same-teal halo around a teal fish was near-invisible).
@@ -44,13 +43,16 @@ const FISH_GLOW_BLUR = 14 // shadowBlur px
 // One fish, drawn at (x, y) facing `angle`. Coordinate-agnostic: the game passes
 // screen coords (camera-transformed), the tutorial passes canvas coords.
 //
-// Geometry (Session 10): a compact kite/diamond body — sharp point at the nose
-// (front) and rear, widest in the middle — plus a small separate rhombus tail
-// block behind the rear point, in a lighter colour. Straight lines only, no eye.
-// Body/tail swap to teal shades when fleeing, and a fleeing fish always glows
-// (the glow assist is permanent — Session 15 removed the toggle). `glow` defaults
-// on; attract mode passes false as a local override so its background fish stay
-// flat for smooth idle rendering.
+// Small reef fish with a forked tail, dark mask and bright flank.
+function patch(ctx, color, points) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(points[0], points[1])
+  for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1])
+  ctx.closePath()
+  ctx.fill()
+}
+
 export function drawFish(ctx, x, y, angle, isFleeing, glow = true) {
   ctx.save()
   ctx.translate(x, y)
@@ -63,24 +65,14 @@ export function drawFish(ctx, x, y, angle, isFleeing, glow = true) {
     ctx.shadowBlur = 0
   }
 
-  // Tail block — small rhombus behind the rear point, slightly offset, lighter.
-  ctx.fillStyle = isFleeing ? FISH_FLEE_TAIL : FISH_CALM_TAIL
+  patch(ctx, isFleeing ? FISH_FLEE_TAIL : '#eab96d', [-4,0,-11,-4,-9,0,-11,4])
+  patch(ctx, isFleeing ? FISH_FLEE_COLOR : '#ffc875', [8,0,5,-3,1,-5,-3,-5,-2,-3,-6,0,-3,3,1,4,5,3])
+  ctx.shadowBlur = 0
+  patch(ctx, '#284655', [1,-4,3,-3,2,3,0,4])
+  patch(ctx, '#fff3cb', [-4,0,0,2,5,1,2,3,-2,2])
+  ctx.fillStyle = '#112637'
   ctx.beginPath()
-  ctx.moveTo(-6, 0)
-  ctx.lineTo(-8, -2.5)
-  ctx.lineTo(-10, 0)
-  ctx.lineTo(-8, 2.5)
-  ctx.closePath()
-  ctx.fill()
-
-  // Body — kite/diamond: sharp nose (front) + sharp rear, widest in the middle.
-  ctx.fillStyle = isFleeing ? FISH_FLEE_COLOR : FISH_CALM_COLOR
-  ctx.beginPath()
-  ctx.moveTo(7, 0) // nose
-  ctx.lineTo(0, -4) // top (widest)
-  ctx.lineTo(-5, 0) // rear
-  ctx.lineTo(0, 4) // bottom
-  ctx.closePath()
+  ctx.arc(5, -.8, .95, 0, Math.PI * 2)
   ctx.fill()
 
   ctx.restore()
@@ -88,7 +80,7 @@ export function drawFish(ctx, x, y, angle, isFleeing, glow = true) {
 
 // Draw the whole school through the camera. Colours each fish by whether it is
 // within `detectRadius` (the current difficulty's FLEE_RADIUS) of the predator.
-export function drawSchool(ctx, fishList, camera, predator, detectRadius) {
+export function drawSchool(ctx, fishList, camera, predator, detectRadius, bed = null) {
   const fr2 = detectRadius * detectRadius
   for (const fish of fishList) {
     const sx = fish.x - camera.x
@@ -96,7 +88,9 @@ export function drawSchool(ctx, fishList, camera, predator, detectRadius) {
     const dx = fish.x - predator.x
     const dy = fish.y - predator.y
     const isFleeing = dx * dx + dy * dy < fr2
+    if (inCrevice(bed, fish)) ctx.globalAlpha = .27
     drawFish(ctx, sx, sy, headingOf(fish), isFleeing) // glow always on when fleeing
+    ctx.globalAlpha = 1
   }
 }
 
@@ -105,58 +99,26 @@ export function drawSchool(ctx, fishList, camera, predator, detectRadius) {
 // at local x = 28 = SHARK_MOUTH_OFFSET, so the visual front tip lands exactly on
 // the catch point (camera is 1:1).
 //
-// Geometry (Session 10, traced from the reference silhouette): one continuous
-// outline — snout → raked-back dorsal fin → back → forked caudal tail (larger
-// upper lobe, notch into the body, smaller lower lobe, no gap) → belly fin →
-// lower jaw back to the nose. A seam line marks the dorsal fin base. Straight
-// lines only; the red eye is the one circle. ~56px long (nose +28 to tail ~-28).
-// Teal outline + soft teal glow keep the dark body legible on navy.
+// A hammerhead seen from above, with swept pectorals and a crescent tail.
 export function drawShark(ctx, x, y, angle) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(angle)
-
   ctx.shadowColor = theme.shark.glow
-  ctx.shadowBlur = 12
-  ctx.fillStyle = theme.shark.body
-  ctx.strokeStyle = theme.shark.outline
-  ctx.lineWidth = 1.5
-
-  // Body outline — one continuous silhouette (clockwise from the nose).
-  ctx.beginPath()
-  ctx.moveTo(28, 0) // nose (sharp front point = catch point)
-  ctx.lineTo(11.5, -2.4) // upper back
-  ctx.lineTo(5, -5.2) // dorsal fin front base
-  ctx.lineTo(0.7, -11.9) // dorsal fin peak (raked back)
-  ctx.lineTo(-2, -4.5) // dorsal fin rear base
-  ctx.lineTo(-10, -2.4) // mid back
-  ctx.lineTo(-16.5, -1) // upper caudal peduncle
-  ctx.lineTo(-27.8, -6.3) // upper tail lobe tip
-  ctx.lineTo(-18.9, 0.2) // tail fork notch (into the body)
-  ctx.lineTo(-25, 4.9) // lower tail lobe tip
-  ctx.lineTo(-16, 1.8) // lower caudal peduncle
-  ctx.lineTo(-6, 4.5) // belly
-  ctx.lineTo(-4, 4.8) // belly fin front
-  ctx.lineTo(-2, 8.1) // belly fin tip
-  ctx.lineTo(1.5, 4.9) // belly fin rear
-  ctx.lineTo(15, 3.4) // lower jaw
-  ctx.closePath()
-  ctx.fill()
-  ctx.stroke()
-
-  // Dorsal fin base seam — the border line where the fin meets the body.
-  ctx.beginPath()
-  ctx.moveTo(5, -5.2)
-  ctx.lineTo(-2, -4.5)
-  ctx.stroke()
-
-  // Eye — small red circle high near the front (no glow).
+  ctx.shadowBlur = 5
+  patch(ctx, '#749fa9', [28,0,27,-10,23,-12,20,-11,20,-5,9,-6,-3,-5,-13,-17,-12,-9,-8,-3,-22,-1,-32,-10,-29,-3,-25,0,-30,7,-31,10,-21,2,-8,3,-13,15,-10,15,0,5,10,6,20,5,20,11,24,12,27,9])
   ctx.shadowBlur = 0
-  ctx.beginPath()
-  ctx.arc(14, -1.3, 1.8, 0, Math.PI * 2)
-  ctx.fillStyle = theme.shark.eye
-  ctx.fill()
-
+  patch(ctx, '#aec9c6', [28,0,26,-9,23,-10,23,-3,12,-4,-5,-2,-20,0,11,-1,23,2,24,10,26,8])
+  patch(ctx, '#355765', [10,0,-7,-2,-11,0,-5,2])
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = '#102934'
+    ctx.beginPath()
+    ctx.arc(24, side * 9, 1.35, 0, Math.PI * 2)
+    ctx.fill()
+    for (const gill of [12, 15, 18]) {
+      patch(ctx, '#42636f', [gill,side*3,gill-1,side*5,gill-2,side*5])
+    }
+  }
   ctx.restore()
 }
 

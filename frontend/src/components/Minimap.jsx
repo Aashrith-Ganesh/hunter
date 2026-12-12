@@ -5,14 +5,14 @@
 import { forwardRef } from 'react'
 import { theme } from '../constants/theme.js'
 
-const Minimap = forwardRef(function Minimap({ width, height }, ref) {
+const Minimap = forwardRef(function Minimap({ width, height, left = false }, ref) {
   return (
     <canvas
       ref={ref}
       width={width}
       height={height}
       className="pointer-events-none absolute [bottom:calc(0.75rem_+_var(--safe-bottom))] [right:calc(0.75rem_+_var(--safe-right))] rounded-md"
-      style={{ width, height, border: `1px solid ${theme.minimap.border}` }}
+      style={{ width, height, ...(left ? { left: 'calc(.75rem + var(--safe-left))', right: 'auto' } : {}), border: `1px solid ${theme.minimap.border}` }}
     />
   )
 })
